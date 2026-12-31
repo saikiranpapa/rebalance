@@ -113,7 +113,7 @@ export function validateInput({ logs, hours, days, fatigue, pins = {} }) {
 }
 
 /** Runs the agent: interpret, choose tools, run them in order, log each step. */
-export function runAgent(form, { library, targets }) {
+export function runAgent(form, { library, targets, sports }) {
   const log = []
   const skipped = []
   const step = (tool, why, input, run, summarize) => {
@@ -176,11 +176,13 @@ export function runAgent(form, { library, targets }) {
   }
 
   const priorityType = analysis.priorityType
+  const sport = sports[used.sport]
+  const sportSessions = sport?.sessions ?? []
   const search = step(
     'searchExerciseLibrary',
-    'Finds sessions that match your goal and focus within the allowed effort.',
-    { goal, focus, maxRpe: recovery.allowHardSessions ? 10 : 6, priorityType },
-    () => searchExerciseLibrary({ library, goal, focus, maxRpe: recovery.allowHardSessions ? 10 : 6, priorityType }),
+    'Finds sessions that match your sport, goal and focus within the allowed effort.',
+    { sport: sport?.label ?? 'not given', goal, focus, maxRpe: recovery.allowHardSessions ? 10 : 6, priorityType },
+    () => searchExerciseLibrary({ library, sport: used.sport, sportSessions, goal, focus, maxRpe: recovery.allowHardSessions ? 10 : 6, priorityType }),
     (r) => `${r.count} of ${r.searched} sessions match. Best match: ${r.matches[0]?.name ?? 'none'}.`,
   )
 
@@ -205,14 +207,16 @@ export function runAgent(form, { library, targets }) {
     overrides, used, analysis, recovery, safety,
     plan: safety.plan,
     totals: safety.totals,
-    adjustments: explainAdjustments({ analysis, recovery, draft, totals: safety.totals, used, target }),
+    adjustments: explainAdjustments({ analysis, recovery, draft, totals: safety.totals, used, target, sport }),
   })
 }
 
-function explainAdjustments({ analysis, recovery, draft, totals, used, target }) {
+function explainAdjustments({ analysis, recovery, draft, totals, used, target, sport }) {
   const list = []
   const { latestWeek, priorityType, skippedDay } = analysis
   list.push({ title: `Weekly load capped at ${recovery.safeLoadLimit}`, why: recovery.explanation })
+  const practice = draft.plan.filter((row) => row.type === 'Skills').length
+  if (practice) list.push({ title: `${practice} ${sport.label.toLowerCase()} practice ${practice === 1 ? 'session' : 'sessions'}`, why: 'Chosen because of your sport.' })
   if (draft.catchUpSessions) {
     const rest = draft.letGo ? ` The other ${draft.letGo === 1 ? 'one is' : `${draft.letGo} are`} let go, because cramming missed work into one week raises injury risk.` : ''
     list.push({ title: `One ${priorityType.toLowerCase()} session brought back`, why: `You missed ${latestWeek.missed} last week.${rest}` })

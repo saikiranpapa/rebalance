@@ -1,5 +1,5 @@
 [
-  {"id":"runner","name":"Asha Verma","sport":"Runner","note":"Training for a 10K around college","defaults":{"hours":5,"days":["Mon","Tue","Thu","Sat","Sun"],"focus":"cardio","goal":"endurance","fatigue":1},"logs":[
+  {"id":"runner","name":"Asha Verma","sport":"Runner","note":"Training for a 10K around college","defaults":{"sport":"running","hours":5,"days":["Mon","Tue","Thu","Sat","Sun"],"focus":"cardio","goal":"endurance","fatigue":1},"logs":[
     {"id":"run-1-Mon","week":1,"day":"Mon","type":"Run","plannedMin":45,"actualMin":45,"targetRpe":5,"actualRpe":5,"status":"completed","reason":""},
     {"id":"run-1-Tue","week":1,"day":"Tue","type":"Speed","plannedMin":45,"actualMin":45,"targetRpe":8,"actualRpe":8,"status":"completed","reason":""},
     {"id":"run-1-Thu","week":1,"day":"Thu","type":"Run","plannedMin":50,"actualMin":0,"targetRpe":5,"actualRpe":0,"status":"missed","reason":"Schedule clash"},
@@ -21,7 +21,7 @@
     {"id":"run-4-Sat","week":4,"day":"Sat","type":"Strength","plannedMin":40,"actualMin":25,"targetRpe":6,"actualRpe":6,"status":"partial","reason":"Schedule clash"},
     {"id":"run-4-Sun","week":4,"day":"Sun","type":"Run","plannedMin":75,"actualMin":75,"targetRpe":6,"actualRpe":6,"status":"completed","reason":""}
   ]},
-  {"id":"footballer","name":"Kabir Rao","sport":"Footballer","note":"College midfielder, mid-season","defaults":{"hours":6,"days":["Mon","Tue","Wed","Fri","Sat"],"focus":"lower","goal":"speed","fatigue":4},"logs":[
+  {"id":"footballer","name":"Kabir Rao","sport":"Footballer","note":"College midfielder, mid-season","defaults":{"sport":"football","hours":6,"days":["Mon","Tue","Wed","Fri","Sat"],"focus":"lower","goal":"speed","fatigue":4},"logs":[
     {"id":"fb-1-Mon","week":1,"day":"Mon","type":"Recovery","plannedMin":30,"actualMin":30,"targetRpe":3,"actualRpe":3,"status":"completed","reason":""},
     {"id":"fb-1-Tue","week":1,"day":"Tue","type":"Football","plannedMin":75,"actualMin":75,"targetRpe":7,"actualRpe":7,"status":"completed","reason":""},
     {"id":"fb-1-Wed","week":1,"day":"Wed","type":"Strength","plannedMin":45,"actualMin":30,"targetRpe":7,"actualRpe":6,"status":"partial","reason":"Fatigue"},
@@ -43,7 +43,7 @@
     {"id":"fb-4-Fri","week":4,"day":"Fri","type":"Speed","plannedMin":40,"actualMin":0,"targetRpe":8,"actualRpe":0,"status":"missed","reason":"Fatigue"},
     {"id":"fb-4-Sat","week":4,"day":"Sat","type":"Football","plannedMin":90,"actualMin":90,"targetRpe":8,"actualRpe":8,"status":"completed","reason":""}
   ]},
-  {"id":"strength","name":"Meera Nair","sport":"Strength athlete","note":"Building toward a first meet","defaults":{"hours":4,"days":["Mon","Wed","Fri","Sat"],"focus":"full","goal":"strength","fatigue":2},"logs":[
+  {"id":"strength","name":"Meera Nair","sport":"Strength athlete","note":"Building toward a first meet","defaults":{"sport":"strength","hours":4,"days":["Mon","Wed","Fri","Sat"],"focus":"full","goal":"strength","fatigue":2},"logs":[
     {"id":"str-1-Mon","week":1,"day":"Mon","type":"Strength","plannedMin":60,"actualMin":60,"targetRpe":7,"actualRpe":7,"status":"completed","reason":""},
     {"id":"str-1-Wed","week":1,"day":"Wed","type":"Strength","plannedMin":60,"actualMin":60,"targetRpe":8,"actualRpe":8,"status":"completed","reason":""},
     {"id":"str-1-Fri","week":1,"day":"Fri","type":"Strength","plannedMin":60,"actualMin":60,"targetRpe":7,"actualRpe":7,"status":"completed","reason":""},

@@ -5,6 +5,7 @@ import Results from './components/Results.jsx'
 import WorkoutEditor from './components/WorkoutEditor.jsx'
 import samples from './data/athletes.json'
 import library from './data/exercises.json'
+import sports from './data/sports.json'
 import targets from './data/targets.json'
 
 const startForms = Object.fromEntries(
@@ -12,7 +13,7 @@ const startForms = Object.fromEntries(
 )
 
 // A new player starts with no workouts and these editable settings.
-const NEW_PLAYER = { hours: '4', days: ['Mon', 'Wed', 'Fri', 'Sat'], focus: 'full', goal: 'consistency', fatigue: 2, logs: [], pins: {} }
+const NEW_PLAYER = { hours: '4', days: ['Mon', 'Wed', 'Fri', 'Sat'], fatigue: 2, logs: [], pins: {} }
 
 export default function App() {
   const [profiles, setProfiles] = useState([])
@@ -37,8 +38,8 @@ export default function App() {
   }
   function addProfile({ name, sport }) {
     const id = crypto.randomUUID()
-    setProfiles((all) => [...all, { id, name, sport, note: 'Your profile', own: true }])
-    setForms((all) => ({ ...all, [id]: NEW_PLAYER }))
+    setProfiles((all) => [...all, { id, name, sport: sports[sport].label, note: 'Your profile', own: true }])
+    setForms((all) => ({ ...all, [id]: { ...NEW_PLAYER, sport, goal: sports[sport].goal, focus: sports[sport].focus } }))
     selectAthlete(id)
   }
   function removeProfile(id) {
@@ -48,7 +49,7 @@ export default function App() {
 
   function run() {
     const hours = form.hours.trim() === '' ? null : Number(form.hours)
-    const result = { ...runAgent({ ...form, hours, request: latestRequest.current }, { library, targets }), athleteId }
+    const result = { ...runAgent({ ...form, hours, request: latestRequest.current }, { library, targets, sports }), athleteId }
     const previous = lastPlan.current?.athleteId === athleteId ? lastPlan.current : null
     if (result.status !== 'plan') return setView({ result, before: null })
     const changed = !previous || JSON.stringify(previous.used) !== JSON.stringify({ ...result.used, request: previous.used.request })
@@ -84,6 +85,7 @@ export default function App() {
             athletes={[...samples, ...profiles]}
             athleteId={athleteId}
             onAthlete={selectAthlete}
+            sports={sports}
             onAddProfile={addProfile}
             onRemoveProfile={removeProfile}
             form={form}

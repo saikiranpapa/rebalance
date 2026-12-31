@@ -6,7 +6,7 @@ import { DAYS, HARD_RPE, validatePlanSafety } from './tools.js'
 
 const load = (name) => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url)))
 const athletes = load('athletes')
-const data = { library: load('exercises'), targets: load('targets') }
+const data = { library: load('exercises'), targets: load('targets'), sports: load('sports') }
 const form = (athlete = athletes[0], changes = {}) => ({ ...athlete.defaults, logs: athlete.logs, request: '', ...changes })
 const run = (changes, athlete) => runAgent(form(athlete, changes), data)
 const tools = (result) => result.log.map((entry) => entry.tool)
@@ -115,6 +115,27 @@ test('chosen minutes are kept when safe and lowered when not', () => {
                 assertSafe(result)
                 assert.equal(result.safety.repaired, false)
               }
+})
+
+test('every sport gives a new player a different, safe plan', () => {
+  const seen = new Map()
+  for (const [id, sport] of Object.entries(data.sports)) {
+    const start = { sport: id, goal: sport.goal, focus: sport.focus, hours: 4, days: ['Mon', 'Wed', 'Fri', 'Sat'], fatigue: 2, logs: [] }
+    const result = run(start)
+    const key = result.plan.map((row) => row.name).join()
+    assert.ok(!seen.has(key), `${id} matches ${seen.get(key)}`)
+    seen.set(key, id)
+    for (const goal of Object.keys(data.targets))
+      for (const focus of ['cardio', 'lower', 'upper', 'core', 'full'])
+        for (const fatigue of [1, 3, 5])
+          for (const hours of [1, 4]) {
+            const other = run({ ...start, goal, focus, fatigue, hours })
+            assertSafe(other)
+            assert.equal(other.safety.repaired, false)
+            if (sport.sessions.length && hours === 4) assert.ok(other.plan.some((row) => row.type === 'Skills'), JSON.stringify({ id, goal, focus, fatigue }))
+            if (id !== 'football') assert.ok(!other.plan.some((row) => row.type === 'Football'))
+          }
+  }
 })
 
 test('invalid inputs are rejected', () => {

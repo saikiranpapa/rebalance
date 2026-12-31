@@ -106,20 +106,22 @@ export function assessRecovery({ logs, fatigue }) {
   }
 }
 
-/** 3. Ranks library sessions by goal, focus and the type being brought back. */
-export function searchExerciseLibrary({ library, goal, focus, maxRpe = 10, priorityType = null }) {
-  const matches = library
-    .filter((item) => item.intensity <= maxRpe)
+/** 3. Ranks sessions by sport, goal, focus and the type being brought back. */
+export function searchExerciseLibrary({ library, sport = null, sportSessions = [], goal, focus, maxRpe = 10, priorityType = null }) {
+  // Sport practice suits any goal. Football sessions are only for footballers.
+  const all = [...sportSessions.map((item) => ({ ...item, goals: [goal], sport })), ...library]
+  const matches = all
+    .filter((item) => item.intensity <= maxRpe && (item.type !== 'Football' || sport === 'football'))
     .map((item) => {
       const goalMatch = item.goals.includes(goal)
       const focusMatch = item.focus.includes(focus)
       const priority = item.type === priorityType
-      return { ...item, score: goalMatch * 3 + focusMatch * 3 + priority * 2, priority, focusMatch, relevant: goalMatch || focusMatch }
+      return { ...item, score: (item.sport ? 3 : 0) + goalMatch * 3 + focusMatch * 3 + priority * 2, priority, focusMatch, relevant: goalMatch || focusMatch }
     })
     .filter((item) => item.relevant || item.priority)
     .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
     .map(({ relevant, ...item }) => item)
-  return { searched: library.length, count: matches.length, matches }
+  return { searched: all.length, count: matches.length, matches }
 }
 
 // Best k days: spread out, avoiding the day the athlete usually skips.
@@ -184,10 +186,12 @@ export function generateWeeklySchedule({ matches, hours, days, loadLimit, target
         const pool = matches.filter((m) => (hard ? m.intensity >= HARD_RPE : m.intensity < HARD_RPE) && !used.includes(m))
         const typeCount = (m) => used.filter((u) => u.type === m.type).length
         // Repeats cost points for variety, the catch-up bonus counts once, and light work is favoured only when tired.
-        // The first easier slot goes to a real workout for the focus area, if none is planned yet.
+        // Easier slots first cover the focus area, then the athlete's sport, if neither is planned yet.
         const needsFocus = !hard && !used.some(isFocusWork)
+        const needsSport = !hard && !used.some((u) => u.sport)
         const rank = (m) =>
           (needsFocus && isFocusWork(m) ? 10 : 0) +
+          (needsSport && m.sport ? 8 : 0) +
           m.score - typeCount(m) * 1.5 - (m.priority && catchUpPlaced ? 2 : 0) + (m.intensity <= 3 ? (fatigue >= 4 ? 2 : -3) : 0)
         const session = [...pool].sort((a, b) => rank(b) - rank(a))[0]
         if (!session) return null
@@ -237,6 +241,7 @@ export function generateWeeklySchedule({ matches, hours, days, loadLimit, target
     let reason = `Steady work towards your goal: ${goalLabel.toLowerCase()}.`
     if (session.intensity <= 5) reason = 'Easy effort that builds training without much strain.'
     if (session.intensity <= 3) reason = 'Light movement to help you recover.'
+    if (session.sport) reason = 'Practice for your sport, so your skills stay sharp.'
     if (hard) reason = 'Key hard session, with no hard session the day before or after.'
     if (catchUp) reason = `Brings back ${session.type.toLowerCase()} work you missed last week.${hard ? ' No hard session on either side.' : ''}`
     else if (fatigue >= 4 && session.intensity > 3) reason = `Kept below hard effort because your fatigue is ${fatigue}/5.`

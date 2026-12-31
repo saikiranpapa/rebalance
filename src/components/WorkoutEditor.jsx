@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { DAYS } from '../agent/tools.js'
 
-const TYPES = ['Run', 'Speed', 'Football', 'Strength', 'Conditioning', 'Recovery']
+const TYPES = ['Run', 'Speed', 'Football', 'Strength', 'Conditioning', 'Recovery', 'Skills']
 const REASONS = ['Schedule clash', 'Fatigue', 'Travel', 'Weather', 'Illness', 'Low motivation']
 const STATUS = { completed: 'Completed', partial: 'Partly done', missed: 'Missed' }
 

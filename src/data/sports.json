@@ -1,0 +1,46 @@
+{
+  "running": {"label":"Running","goal":"endurance","focus":"cardio","sessions":[]},
+  "football": {"label":"Football","goal":"speed","focus":"full","sessions":[]},
+  "strength": {"label":"Strength training","goal":"strength","focus":"full","sessions":[]},
+  "cricket": {"label":"Cricket","goal":"speed","focus":"lower","sessions":[
+    {"id":"cricket-1","name":"Batting nets","type":"Skills","focus":["upper","full"],"intensity":5,"minMinutes":30,"maxMinutes":60},
+    {"id":"cricket-2","name":"Fielding and catching drills","type":"Skills","focus":["lower","full","cardio"],"intensity":6,"minMinutes":20,"maxMinutes":45},
+    {"id":"cricket-3","name":"Bowling spell","type":"Skills","focus":["full","lower","upper"],"intensity":7,"minMinutes":25,"maxMinutes":45}
+  ]},
+  "badminton": {"label":"Badminton","goal":"speed","focus":"cardio","sessions":[
+    {"id":"badminton-1","name":"Smash and net practice","type":"Skills","focus":["upper","full"],"intensity":5,"minMinutes":25,"maxMinutes":50},
+    {"id":"badminton-2","name":"Court footwork drills","type":"Skills","focus":["lower","cardio"],"intensity":6,"minMinutes":20,"maxMinutes":45},
+    {"id":"badminton-3","name":"Fast rally drills","type":"Skills","focus":["cardio","lower"],"intensity":8,"minMinutes":20,"maxMinutes":40}
+  ]},
+  "basketball": {"label":"Basketball","goal":"speed","focus":"full","sessions":[
+    {"id":"basketball-1","name":"Shooting practice","type":"Skills","focus":["upper","full"],"intensity":4,"minMinutes":20,"maxMinutes":60},
+    {"id":"basketball-2","name":"Dribbling and layups","type":"Skills","focus":["full","lower"],"intensity":6,"minMinutes":20,"maxMinutes":45},
+    {"id":"basketball-3","name":"Full-court drills","type":"Skills","focus":["cardio","full"],"intensity":8,"minMinutes":20,"maxMinutes":40}
+  ]},
+  "volleyball": {"label":"Volleyball","goal":"speed","focus":"lower","sessions":[
+    {"id":"volleyball-1","name":"Serve and set practice","type":"Skills","focus":["upper","full"],"intensity":5,"minMinutes":25,"maxMinutes":50},
+    {"id":"volleyball-2","name":"Passing and defence drills","type":"Skills","focus":["lower","core"],"intensity":6,"minMinutes":20,"maxMinutes":45},
+    {"id":"volleyball-3","name":"Jump and block drills","type":"Skills","focus":["lower"],"intensity":7,"minMinutes":20,"maxMinutes":35}
+  ]},
+  "tennis": {"label":"Tennis","goal":"speed","focus":"upper","sessions":[
+    {"id":"tennis-1","name":"Serve practice","type":"Skills","focus":["upper","core"],"intensity":5,"minMinutes":20,"maxMinutes":45},
+    {"id":"tennis-2","name":"Groundstroke practice","type":"Skills","focus":["full","upper"],"intensity":6,"minMinutes":25,"maxMinutes":60},
+    {"id":"tennis-3","name":"Baseline sprints","type":"Skills","focus":["lower","cardio"],"intensity":8,"minMinutes":20,"maxMinutes":35}
+  ]},
+  "kabaddi": {"label":"Kabaddi","goal":"strength","focus":"full","sessions":[
+    {"id":"kabaddi-1","name":"Breath control and chant stamina","type":"Skills","focus":["cardio","core"],"intensity":5,"minMinutes":15,"maxMinutes":35},
+    {"id":"kabaddi-2","name":"Raid footwork drills","type":"Skills","focus":["lower","full"],"intensity":6,"minMinutes":20,"maxMinutes":45},
+    {"id":"kabaddi-3","name":"Tackle and hold practice","type":"Skills","focus":["full","upper"],"intensity":7,"minMinutes":20,"maxMinutes":40}
+  ]},
+  "swimming": {"label":"Swimming","goal":"endurance","focus":"upper","sessions":[
+    {"id":"swimming-1","name":"Easy laps","type":"Skills","focus":["cardio","full"],"intensity":4,"minMinutes":20,"maxMinutes":60},
+    {"id":"swimming-2","name":"Stroke technique","type":"Skills","focus":["upper","core"],"intensity":5,"minMinutes":20,"maxMinutes":50},
+    {"id":"swimming-3","name":"Swim intervals","type":"Skills","focus":["cardio","upper"],"intensity":8,"minMinutes":20,"maxMinutes":40}
+  ]},
+  "cycling": {"label":"Cycling","goal":"endurance","focus":"lower","sessions":[
+    {"id":"cycling-1","name":"Endurance ride","type":"Skills","focus":["cardio","lower"],"intensity":5,"minMinutes":30,"maxMinutes":100},
+    {"id":"cycling-2","name":"Cadence drills","type":"Skills","focus":["lower"],"intensity":4,"minMinutes":20,"maxMinutes":45},
+    {"id":"cycling-3","name":"Hill climbs","type":"Skills","focus":["lower","cardio"],"intensity":7,"minMinutes":25,"maxMinutes":50}
+  ]},
+  "other": {"label":"Other sport","goal":"consistency","focus":"full","sessions":[]}
+}

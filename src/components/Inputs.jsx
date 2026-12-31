@@ -9,7 +9,7 @@ const EXAMPLES = [
 const FOCUS = { cardio: 'Cardio', lower: 'Lower body', upper: 'Upper body', core: 'Core', full: 'Full body' }
 const FATIGUE = ['Fresh', 'Good', 'Okay', 'Tired', 'Exhausted']
 
-function ProfileForm({ onAdd }) {
+function ProfileForm({ sports, onAdd }) {
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
 
@@ -23,8 +23,8 @@ function ProfileForm({ onAdd }) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     const name = data.get('name').trim()
-    const sport = data.get('sport').trim()
-    if (!name || !sport) return setError('Enter both a name and a sport.')
+    const sport = data.get('sport')
+    if (!name || !sport) return setError('Enter a name and choose a sport.')
     onAdd({ name, sport })
     close()
   }
@@ -36,7 +36,10 @@ function ProfileForm({ onAdd }) {
       </label>
       <label>
         <span className="label">Sport</span>
-        <input className="field" name="sport" maxLength={20} autoComplete="off" />
+        <select className="field" name="sport" defaultValue="">
+          <option value="" disabled>Choose a sport</option>
+          {Object.entries(sports).map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}
+        </select>
       </label>
       {error && <p role="alert" className="text-sm text-flare">{error}</p>}
       <p className="text-sm text-muted">Your details stay on this page and are cleared when you refresh.</p>
@@ -48,7 +51,7 @@ function ProfileForm({ onAdd }) {
   )
 }
 
-export default function Inputs({ athletes, athleteId, onAthlete, onAddProfile, onRemoveProfile, form, update, targets, request, onRequest, onSubmit, overrides }) {
+export default function Inputs({ athletes, athleteId, onAthlete, sports, onAddProfile, onRemoveProfile, form, update, targets, request, onRequest, onSubmit, overrides }) {
   const own = athletes.find((athlete) => athlete.id === athleteId).own
   const hours = Number(form.hours)
   const hoursError = form.hours.trim() === '' || !(hours >= 0 && hours <= 40)
@@ -81,7 +84,7 @@ export default function Inputs({ athletes, athleteId, onAthlete, onAddProfile, o
             )
           })}
         </div>
-        <ProfileForm onAdd={onAddProfile} />
+        <ProfileForm sports={sports} onAdd={onAddProfile} />
         {own && (
           <div className="mt-2 text-sm">
             {!form.logs.length && <p>Next, set your week below and add your workouts under Recent workouts. Until then you get a light starter plan.</p>}
