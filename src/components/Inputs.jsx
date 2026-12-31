@@ -5,6 +5,10 @@ const EXAMPLES = [
   "Rebalance my week. I only have 3 hours and can't train Monday.",
   'Why am I missing sessions?',
   "I'm exhausted. Give me a lighter week.",
+  "I have 4 hours, can't train Monday and I'm tired.",
+  'I can only train Tuesday, Thursday and Saturday.',
+  'I feel fresh. Plan my week.',
+  'My knee hurts.',
 ]
 const FOCUS = { cardio: 'Cardio', lower: 'Lower body', upper: 'Upper body', core: 'Core', full: 'Full body' }
 const FATIGUE = ['Fresh', 'Good', 'Okay', 'Tired', 'Exhausted']
@@ -111,7 +115,7 @@ export default function Inputs({ athletes, athleteId, onAthlete, sports, onAddPr
           placeholder="Optional. Hours, days or tiredness written here replace the values below."
           className="field mt-3 h-auto py-2 placeholder:text-muted"
         />
-        <div className="mt-2 grid gap-2">
+        <div className="mt-2 flex flex-wrap gap-2">
           {EXAMPLES.map((example) => (
             <button key={example} type="button" onClick={() => onSubmit(example)} className="chip py-2 text-left font-normal">
               {example}
