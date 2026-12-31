@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { DAYS } from '../agent/tools.js'
 
 const EXAMPLES = [
@@ -8,7 +9,47 @@ const EXAMPLES = [
 const FOCUS = { cardio: 'Cardio', lower: 'Lower body', upper: 'Upper body', core: 'Core', full: 'Full body' }
 const FATIGUE = ['Fresh', 'Good', 'Okay', 'Tired', 'Exhausted']
 
-export default function Inputs({ athletes, athleteId, onAthlete, form, update, targets, request, onRequest, onSubmit, overrides }) {
+function ProfileForm({ onAdd }) {
+  const [open, setOpen] = useState(false)
+  const [error, setError] = useState('')
+
+  if (!open) return <button type="button" className="chip mt-2 w-full" onClick={() => setOpen(true)}>Add your own profile</button>
+
+  const close = () => {
+    setOpen(false)
+    setError('')
+  }
+  function save(event) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const name = data.get('name').trim()
+    const sport = data.get('sport').trim()
+    if (!name || !sport) return setError('Enter both a name and a sport.')
+    onAdd({ name, sport })
+    close()
+  }
+  return (
+    <form noValidate onSubmit={save} className="mt-2 grid gap-3 rounded-md bg-turf p-4">
+      <label>
+        <span className="label">Name or nickname</span>
+        <input autoFocus className="field" name="name" maxLength={30} autoComplete="off" />
+      </label>
+      <label>
+        <span className="label">Sport</span>
+        <input className="field" name="sport" maxLength={20} autoComplete="off" />
+      </label>
+      {error && <p role="alert" className="text-sm text-flare">{error}</p>}
+      <p className="text-sm text-muted">Your details stay on this page and are cleared when you refresh.</p>
+      <div className="flex gap-2">
+        <button type="submit" className="chip chip-on flex-1">Create profile</button>
+        <button type="button" className="chip" onClick={close}>Cancel</button>
+      </div>
+    </form>
+  )
+}
+
+export default function Inputs({ athletes, athleteId, onAthlete, onAddProfile, onRemoveProfile, form, update, targets, request, onRequest, onSubmit, overrides }) {
+  const own = athletes.find((athlete) => athlete.id === athleteId).own
   const hours = Number(form.hours)
   const hoursError = form.hours.trim() === '' || !(hours >= 0 && hours <= 40)
   const toggleDay = (day) =>
@@ -40,6 +81,13 @@ export default function Inputs({ athletes, athleteId, onAthlete, form, update, t
             )
           })}
         </div>
+        <ProfileForm onAdd={onAddProfile} />
+        {own && (
+          <div className="mt-2 text-sm">
+            {!form.logs.length && <p>Next, set your week below and add your workouts under Recent workouts. Until then you get a light starter plan.</p>}
+            <button type="button" className="link -ml-2" onClick={() => onRemoveProfile(athleteId)}>Remove this profile</button>
+          </div>
+        )}
       </section>
 
       <form

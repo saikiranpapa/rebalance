@@ -3,16 +3,20 @@ import { runAgent } from './agent/agent.js'
 import Inputs from './components/Inputs.jsx'
 import Results from './components/Results.jsx'
 import WorkoutEditor from './components/WorkoutEditor.jsx'
-import athletes from './data/athletes.json'
+import samples from './data/athletes.json'
 import library from './data/exercises.json'
 import targets from './data/targets.json'
 
 const startForms = Object.fromEntries(
-  athletes.map(({ id, defaults, logs }) => [id, { ...defaults, hours: String(defaults.hours), logs, pins: {} }]),
+  samples.map(({ id, defaults, logs }) => [id, { ...defaults, hours: String(defaults.hours), logs, pins: {} }]),
 )
 
+// A new player starts with no workouts and these editable settings.
+const NEW_PLAYER = { hours: '4', days: ['Mon', 'Wed', 'Fri', 'Sat'], focus: 'full', goal: 'consistency', fatigue: 2, logs: [], pins: {} }
+
 export default function App() {
-  const [athleteId, setAthleteId] = useState(athletes[0].id)
+  const [profiles, setProfiles] = useState([])
+  const [athleteId, setAthleteId] = useState(samples[0].id)
   const [forms, setForms] = useState(startForms)
   const [request, setRequest] = useState('')
   const [view, setView] = useState({ result: null, before: null })
@@ -25,6 +29,21 @@ export default function App() {
   const editRequest = (text) => {
     latestRequest.current = text
     setRequest(text)
+  }
+
+  const selectAthlete = (id) => {
+    setAthleteId(id)
+    editRequest('')
+  }
+  function addProfile({ name, sport }) {
+    const id = crypto.randomUUID()
+    setProfiles((all) => [...all, { id, name, sport, note: 'Your profile', own: true }])
+    setForms((all) => ({ ...all, [id]: NEW_PLAYER }))
+    selectAthlete(id)
+  }
+  function removeProfile(id) {
+    selectAthlete(samples[0].id)
+    setProfiles((all) => all.filter((profile) => profile.id !== id))
   }
 
   function run() {
@@ -62,12 +81,11 @@ export default function App() {
       <main className="grid gap-10 py-8 lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] lg:gap-14">
         <div className="space-y-10">
           <Inputs
-            athletes={athletes}
+            athletes={[...samples, ...profiles]}
             athleteId={athleteId}
-            onAthlete={(id) => {
-              setAthleteId(id)
-              editRequest('')
-            }}
+            onAthlete={selectAthlete}
+            onAddProfile={addProfile}
+            onRemoveProfile={removeProfile}
             form={form}
             update={update}
             targets={targets}

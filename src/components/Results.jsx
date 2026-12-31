@@ -75,7 +75,7 @@ function Findings({ analysis, recovery, adjustments }) {
       )}
       {setbacks.length > 0 && (
         <details className="mt-3">
-          <summary className="flex min-h-11 items-center font-semibold underline underline-offset-4">See all {plural(setbacks.length, 'missed target')}</summary>
+          <summary className="flex min-h-11 items-center font-semibold underline underline-offset-4">See {plural(setbacks.length, 'missed target')}</summary>
           <ul className="divide-y divide-line text-sm">
             {setbacks.map((log) => (
               <li key={log.id} className="flex flex-wrap justify-between gap-x-4 py-2">
