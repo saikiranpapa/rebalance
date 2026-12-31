@@ -10,8 +10,6 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@fontsource/barlow": "^6.0.2",
-    "@fontsource/barlow-condensed": "^6.0.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

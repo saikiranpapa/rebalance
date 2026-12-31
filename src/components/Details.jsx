@@ -1,18 +1,23 @@
+import { useState } from 'react'
+import Segmented from './Segmented.jsx'
+import Sheet from './Sheet.jsx'
+
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-export default function Details({ result, before, targets }) {
+export default function Details({ result, before, targets, onClose }) {
   const { analysis, recovery, plan, totals, safety, adjustments } = result
+  const tabs = [
+    analysis && { id: 'why', title: 'Why', view: <Findings analysis={analysis} recovery={recovery} adjustments={adjustments} logs={result.used.logs} /> },
+    plan && { id: 'safety', title: 'Safety', view: <Safety safety={safety} totals={totals} limit={recovery.safeLoadLimit} /> },
+    plan && { id: 'changes', title: 'Changes', view: <Comparison before={before} after={result} targets={targets} /> },
+    { id: 'log', title: 'Log', view: <ActionLog log={result.log} skipped={result.skipped} /> },
+  ].filter(Boolean)
+  const [tab, setTab] = useState(tabs[0].id)
+  const shown = tabs.find(({ id }) => id === tab) ?? tabs[0]
   return (
-    <div className="grid gap-12 lg:grid-cols-2 lg:gap-16">
-      <div className="space-y-12">
-        {analysis && <Findings analysis={analysis} recovery={recovery} adjustments={adjustments} logs={result.used.logs} />}
-        {plan && <Safety safety={safety} totals={totals} limit={recovery.safeLoadLimit} />}
-      </div>
-      <div className="space-y-12">
-        {plan && <Comparison before={before} after={result} targets={targets} />}
-        <ActionLog log={result.log} skipped={result.skipped} />
-      </div>
-    </div>
+    <Sheet title="How it decided" onClose={onClose} header={<div className="mt-2"><Segmented label="Details" options={tabs} value={shown.id} onChange={setTab} /></div>}>
+      <div key={shown.id} className="answer">{shown.view}</div>
+    </Sheet>
   )
 }
 
@@ -27,9 +32,9 @@ export function WeeklyChart({ logs }) {
   return (
     <figure className="mt-6">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <span className="font-display text-xl font-semibold">Planned and completed minutes</span>
+        <span className="font-display text-lg font-semibold">Planned and completed minutes</span>
         <span className="flex gap-4 text-sm text-muted">
-          <span className="flex items-center gap-2"><span className="h-3 w-3 rounded-sm bg-track" />Completed</span>
+          <span className="flex items-center gap-2"><span className="h-3 w-3 rounded-sm bg-accent" />Completed</span>
           <span className="flex items-center gap-2"><span className="h-3 w-3 rounded-sm bg-line" />Planned</span>
         </span>
       </figcaption>
@@ -38,8 +43,8 @@ export function WeeklyChart({ logs }) {
           <li key={week} className="grid grid-cols-[4rem_minmax(0,1fr)_6.5rem] items-center gap-3 text-sm">
             <span className="font-semibold">Week {week}</span>
             <span aria-hidden="true" className="relative h-4">
-              <span className="absolute inset-y-0 left-0 rounded-r bg-line" style={width(planned)} />
-              <span className="lane-fill absolute inset-y-0 left-0 rounded-r bg-track" style={width(done)} />
+              <span className="absolute inset-y-0 left-0 rounded-full bg-[#e8e8ed]" style={width(planned)} />
+              <span className="lane-fill absolute inset-y-0 left-0 rounded-full bg-accent" style={width(done)} />
             </span>
             <span className="text-right tabular-nums">{done} of {planned}</span>
           </li>
@@ -56,8 +61,8 @@ function LoadMeter({ load, limit }) {
         <span className="font-semibold">Safe load used</span>
         <span className="tabular-nums">{load} of {limit}</span>
       </p>
-      <div aria-hidden="true" className="mt-1 h-3 rounded-r bg-line">
-        <div className="lane-fill h-full rounded-r bg-track" style={{ width: `${Math.min(100, (load / limit) * 100)}%` }} />
+      <div aria-hidden="true" className="mt-1 h-3 rounded-full bg-line">
+        <div className="lane-fill h-full rounded-full bg-accent" style={{ width: `${Math.min(100, (load / limit) * 100)}%` }} />
       </div>
     </div>
   )
@@ -76,7 +81,7 @@ function Findings({ analysis, recovery, adjustments, logs }) {
     <section>
       <h2>What the agent found</h2>
       {analysis.totalSessions > 0 && (
-        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 xl:grid-cols-4">
+        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
           {stats.map(([value, label]) => (
             <div key={label} className="flex flex-col-reverse">
               <dt className="text-sm text-muted">{label}</dt>
@@ -107,7 +112,7 @@ function Findings({ analysis, recovery, adjustments, logs }) {
       )}
       {adjustments && (
         <>
-          <h3 className="mt-6 font-display text-xl font-semibold">Why we adjusted</h3>
+          <h3 className="mt-6 font-display text-lg font-semibold">Why we adjusted</h3>
           <ul className="mt-2 divide-y divide-line border-y border-line">
             {adjustments.map(({ title, why }) => (
               <li key={title} className="grid gap-x-6 py-3 sm:grid-cols-[13rem_1fr]">
@@ -180,7 +185,7 @@ function Comparison({ before, after, targets }) {
     <tr key={label} className="border-t border-line">
       <th scope="row" className={`${cell} font-semibold`}>{label}</th>
       <td className={`${cell} text-muted`}>{from}</td>
-      <td className={`${cell} ${from === to ? 'text-muted' : 'font-semibold text-track'}`}>{to}</td>
+      <td className={`${cell} ${from === to ? 'text-muted' : 'font-semibold text-accent'}`}>{to}</td>
     </tr>
   )
   return (
@@ -213,7 +218,7 @@ function ActionLog({ log, skipped }) {
       <ol className="mt-3 divide-y divide-line border-y border-line">
         {log.map((entry) => (
           <li key={entry.step} className="grid grid-cols-[2rem_minmax(0,1fr)] py-4">
-            <span className="font-display text-xl font-semibold text-track">{entry.step}</span>
+            <span className="font-display text-lg font-semibold text-accent">{entry.step}</span>
             <div>
               <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                 <code className="font-semibold">{entry.tool}</code>
@@ -243,7 +248,7 @@ function Json({ label, value }) {
   return (
     <div className="mb-3">
       <p className="text-sm text-muted">{label}</p>
-      <pre tabIndex={0} className="mt-1 max-h-72 overflow-auto rounded-md bg-wash p-3 text-xs">{JSON.stringify(value, null, 2)}</pre>
+      <pre tabIndex={0} className="mt-1 max-h-72 overflow-auto rounded-2xl bg-paper p-3 text-xs">{JSON.stringify(value, null, 2)}</pre>
     </div>
   )
 }

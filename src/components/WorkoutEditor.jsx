@@ -109,7 +109,7 @@ function WorkoutForm({ workout, onSave, onCancel }) {
   const same = (list) => list.map((item) => [item, item])
 
   return (
-    <form noValidate onSubmit={submit} className="my-2 grid grid-cols-2 gap-3 rounded-md bg-wash p-4">
+    <form noValidate onSubmit={submit} className="my-2 grid grid-cols-2 gap-3 rounded-2xl bg-paper p-4">
       {select('day', 'Day', same(DAYS))}
       {select('type', 'Type', same(TYPES))}
       {select('status', 'Status', Object.entries(STATUS))}
@@ -118,7 +118,7 @@ function WorkoutForm({ workout, onSave, onCancel }) {
       {number('targetRpe', 'Planned effort, 1 to 10', 10)}
       {!missed && number('actualMin', 'Actual minutes', 300)}
       {!missed && number('actualRpe', 'Actual effort, 1 to 10', 10)}
-      {error && <p role="alert" className="col-span-2 text-sm text-track">{error}</p>}
+      {error && <p role="alert" className="col-span-2 text-sm text-alert">{error}</p>}
       <div className="col-span-2 flex gap-2">
         <button type="submit" className="chip chip-on flex-1">Save workout</button>
         <button type="button" className="chip" onClick={onCancel}>Cancel</button>
