@@ -138,6 +138,13 @@ test('every sport gives a new player a different, safe plan', () => {
   }
 })
 
+test('the plan says why it leaves time unused', () => {
+  const player = { sport: 'cricket', goal: 'speed', focus: 'lower', hours: 10, days: ['Mon', 'Wed', 'Fri', 'Sun'], logs: [] }
+  assert.match(run({ ...player, fatigue: 5 }).timeNote, /safe load of 360.*fatigue of 5.*past workouts/)
+  assert.match(run({ hours: 2 }).timeNote, /have 120 min this week, and the plan uses 120\.$/)
+  assert.match(run({}, athletes[1]).timeNote, /weekly amount for your goal at fatigue 4/)
+})
+
 test('invalid inputs are rejected', () => {
   for (const changes of [{ hours: null }, { hours: -1 }, { hours: 99 }, { fatigue: 9 }, { logs: [{ ...athletes[0].logs[0], plannedMin: NaN }] }])
     assert.equal(run(changes).status, 'invalid')

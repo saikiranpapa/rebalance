@@ -141,7 +141,7 @@ function MinutesEditor({ row, pins, onPins }) {
 }
 
 function Plan({ result, pins, onPins }) {
-  const { plan, totals, safety } = result
+  const { plan, totals, safety, timeNote } = result
   const longest = Math.max(60, ...plan.map((row) => row.duration))
   return (
     <section>
@@ -150,6 +150,7 @@ function Plan({ result, pins, onPins }) {
         <p className="tabular-nums text-muted">{plural(totals.sessions, 'session')}, {totals.minutes} min, load {totals.load}</p>
       </div>
       {totals.sessions === 0 && <p className="mt-3">Nothing fits inside your time and safe load limit, so this is a full rest week.</p>}
+      {totals.sessions > 0 && <p className="mt-2 max-w-prose">{timeNote}</p>}
       <ol className="mt-4 border-t-2 border-edge">
         {plan.map((row) => (
           <li key={row.day} className="grid grid-cols-[3.25rem_minmax(0,1fr)] border-b-2 border-edge py-3">

@@ -254,7 +254,13 @@ export function generateWeeklySchedule({ matches, hours, days, loadLimit, target
   })
 
   const catchUps = plan.filter((row) => row.catchUp).length
-  return { plan, totals: planTotals(plan), catchUpSessions: catchUps, letGo: Math.max(0, missedLastWeek - catchUps) }
+  const totals = planTotals(plan)
+  // Which limit stopped the plan from growing any further.
+  let limitedBy = 'sessions'
+  if (hours * 60 - totals.minutes < 5) limitedBy = 'time'
+  else if (loadLimit - totals.load < 5 * Math.max(0, ...plan.map((row) => row.intensity))) limitedBy = 'load'
+  else if (minuteCap - totals.minutes < 5) limitedBy = 'target'
+  return { plan, totals, limitedBy, catchUpSessions: catchUps, letGo: Math.max(0, missedLastWeek - catchUps) }
 }
 
 export function planTotals(plan) {

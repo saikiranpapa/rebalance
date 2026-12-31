@@ -207,8 +207,21 @@ export function runAgent(form, { library, targets, sports }) {
     overrides, used, analysis, recovery, safety,
     plan: safety.plan,
     totals: safety.totals,
+    timeNote: explainTime({ draft, totals: safety.totals, used, recovery }),
     adjustments: explainAdjustments({ analysis, recovery, draft, totals: safety.totals, used, target, sport }),
   })
+}
+
+function explainTime({ draft, totals, used, recovery }) {
+  const start = `You have ${Math.floor(used.hours * 60)} min this week, and the plan uses ${totals.minutes}.`
+  if (draft.limitedBy === 'time') return start
+  if (draft.limitedBy === 'target')
+    return `${start} That is the full weekly amount for your goal${used.fatigue >= 4 ? ` at fatigue ${used.fatigue}` : ''}.`
+  if (draft.limitedBy === 'sessions') return `${start} More days or longer sessions would be needed to use the rest.`
+  const tips = []
+  if (used.fatigue >= 4) tips.push(`Your fatigue of ${used.fatigue} lowers that limit.`)
+  if (!recovery.hasBaseline) tips.push('Add your past workouts so the limit matches what you are used to.')
+  return [start, `It stops there because it reaches your safe load of ${recovery.safeLoadLimit}, so extra hours will not add training.`, ...tips].join(' ')
 }
 
 function explainAdjustments({ analysis, recovery, draft, totals, used, target, sport }) {
