@@ -106,7 +106,7 @@ export function interpretRequest(request, form) {
     .replace(/\b(no|not) more than\b/g, 'max')
     .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b(?= (?:hours?|hrs?|days?|minutes?|mins?|and a half))/g, (word) => NUMBERS[word])
 
-  if (PAIN.test(text.replace(NO_PAIN, ' '))) return { intent: 'stop', overrides: {} }
+  if (PAIN.test(text.replace(NO_PAIN, ' '))) return { intent: 'stop', overrides: {}, understood: true }
 
   const overrides = {}
   const { pins, rest } = readDayMinutes(text)
@@ -127,7 +127,9 @@ export function interpretRequest(request, form) {
   const wantsPlan = /\b(plan|schedule|rebalance|build|adjust|fix|give me|make|create)\b/.test(text)
   let intent = 'plan'
   if (!wantsPlan && /\bwhy\b|\banaly[sz]e\b|\bpattern\b|\bwhat (did|have) i (miss|skip)|\b(which|what) day\b.*\b(miss|skip)|\bhow (am|did|have) i\b/.test(text)) intent = 'analysis'
-  return { intent, overrides }
+  // Anything that sets no value and asks for no known task gets an honest reply instead of a silent plan.
+  const known = intent === 'analysis' || Object.keys(overrides).length > 0 || (wantsPlan && !/\b(diet|meal|food|eat|easier|harder)\b/.test(text)) || /\b(miss|missed|skipped)\b/.test(text)
+  return { intent, overrides, understood: !text.trim() || known }
 }
 
 export function validateInput({ logs, hours, days, fatigue, pins = {}, done = {} }) {
@@ -158,15 +160,16 @@ export function runAgent(form, { library, targets, sports }) {
     return output
   }
   const skip = (why, ...tools) => tools.forEach((tool) => skipped.push({ tool, why }))
-  const finish = (status, extra) => ({ status, input: form, log, skipped, ...extra })
+  const finish = (status, extra) => ({ status, input: form, log, skipped, understood, ...extra })
 
-  const { intent, overrides } = step(
+  const { intent, overrides, understood } = step(
     'interpretRequest',
     'Every run starts by working out what you want and checking for pain, injury or illness.',
     { request: form.request || '(empty)', hours: form.hours, days: form.days, fatigue: form.fatigue },
     () => interpretRequest(form.request, form),
     (r) => {
       if (r.intent === 'stop') return 'Pain, injury or illness mentioned. Planning stopped.'
+      if (!r.understood) return 'The request was not understood, so the plan uses your saved details.'
       const changes = Object.entries(r.overrides).map(([key, value]) => `${key === 'pins' ? 'minutes' : key} = ${Array.isArray(value) ? value.join(', ') || 'none' : key === 'pins' ? Object.entries(value).map(([day, n]) => `${day} ${n}`).join(', ') : value}`)
       return `Task: ${r.intent === 'analysis' ? 'explain missed sessions' : 'build a weekly plan'}. ${changes.length ? `Your text sets ${changes.join('; ')}.` : 'Using the form values.'}`
     },
@@ -252,6 +255,8 @@ export function runAgent(form, { library, targets, sports }) {
     overrides, used, analysis, recovery, safety,
     plan: safety.plan,
     totals: safety.totals,
+    limitedBy: draft.limitedBy,
+    changes: week?.changes ?? null,
     timeNote: week ? explainWeek({ week, totals: safety.totals, recovery }) : explainTime({ draft, totals: safety.totals, used, recovery }),
     adjustments: [...(week?.changes ?? []), ...explainAdjustments({ analysis, recovery, draft: { ...draft, plan: safety.plan }, totals: safety.totals, used, target, sport })],
   })

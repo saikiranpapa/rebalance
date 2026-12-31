@@ -44,11 +44,11 @@ export default function WorkoutEditor({ logs, onChange }) {
           ) : (
             <li key={log.id} className="flex items-center gap-1 py-2">
               <div className="min-w-0 flex-1">
-                <p className="font-semibold">{log.day} · {log.type}</p>
+                <p className="font-semibold">{log.day}, {log.type}</p>
                 <p className="text-sm text-muted">
                   {log.status === 'missed'
                     ? `Missed ${log.plannedMin} min`
-                    : `${log.actualMin} of ${log.plannedMin} min, RPE ${log.actualRpe} of ${log.targetRpe}`}
+                    : `${log.actualMin} of ${log.plannedMin} min, effort ${log.actualRpe} of ${log.targetRpe}`}
                   {log.reason && `. ${log.reason}`}
                 </p>
               </div>
@@ -88,7 +88,7 @@ function WorkoutForm({ workout, onSave, onCancel }) {
     const between = (n, min, max) => n >= min && n <= max
     if (!between(clean.plannedMin, 1, 300)) return setError('Planned minutes must be from 1 to 300.')
     if (!missed && !between(clean.actualMin, 1, 300)) return setError('Actual minutes must be from 1 to 300. If you did none, choose Missed.')
-    if (!between(clean.targetRpe, 1, 10) || (!missed && !between(clean.actualRpe, 1, 10))) return setError('Effort (RPE) must be from 1 to 10.')
+    if (!between(clean.targetRpe, 1, 10) || (!missed && !between(clean.actualRpe, 1, 10))) return setError('Effort must be from 1 to 10.')
     onSave(clean)
   }
 
@@ -109,16 +109,16 @@ function WorkoutForm({ workout, onSave, onCancel }) {
   const same = (list) => list.map((item) => [item, item])
 
   return (
-    <form noValidate onSubmit={submit} className="my-2 grid grid-cols-2 gap-3 rounded-md bg-turf p-4">
+    <form noValidate onSubmit={submit} className="my-2 grid grid-cols-2 gap-3 rounded-md bg-wash p-4">
       {select('day', 'Day', same(DAYS))}
       {select('type', 'Type', same(TYPES))}
       {select('status', 'Status', Object.entries(STATUS))}
       {draft.status === 'completed' ? <span /> : select('reason', 'Reason', [['', 'Not given'], ...same(REASONS)])}
       {number('plannedMin', 'Planned minutes', 300)}
-      {number('targetRpe', 'Target RPE', 10)}
+      {number('targetRpe', 'Planned effort, 1 to 10', 10)}
       {!missed && number('actualMin', 'Actual minutes', 300)}
-      {!missed && number('actualRpe', 'Actual RPE', 10)}
-      {error && <p role="alert" className="col-span-2 text-sm text-flare">{error}</p>}
+      {!missed && number('actualRpe', 'Actual effort, 1 to 10', 10)}
+      {error && <p role="alert" className="col-span-2 text-sm text-track">{error}</p>}
       <div className="col-span-2 flex gap-2">
         <button type="submit" className="chip chip-on flex-1">Save workout</button>
         <button type="button" className="chip" onClick={onCancel}>Cancel</button>

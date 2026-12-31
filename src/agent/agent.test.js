@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { interpretRequest, runAgent } from './agent.js'
+import { buildReply } from './reply.js'
 import { DAYS, HARD_RPE, validatePlanSafety } from './tools.js'
 
 const load = (name) => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url)))
@@ -313,4 +314,22 @@ test('random marked weeks keep every rule for the days that are left', () => {
     }
   }
   assert.ok(movedSessions > 0, 'some skipped sessions should move')
+})
+
+test('every run gets a plain answer, and unknown requests say so', () => {
+  const ask = (request, changes) => buildReply(run({ request, ...changes }))
+  assert.equal(ask('').title, 'Train 5 days this week, 3 h 40 min in total.')
+  assert.equal(ask('Why am I missing sessions?').title, 'You skip Thursday most, and your main reason is schedule clashes.')
+  assert.match(ask("I have 3 hours and can't train Monday").lines[0], /3 h to train; free on Tuesday, Thursday, Saturday and Sunday/)
+  assert.equal(ask('My knee hurts').tone, 'stop')
+  assert.match(ask('', { hours: 0 }).title, /week off/)
+  for (const text of ['What should I eat?', 'hello', 'Make it easier', 'Give me a diet plan', 'What is load?']) {
+    assert.equal(ask(text).tone, 'unsure', text)
+    assert.deepEqual(run({ request: text }).plan, run({}).plan, text)
+  }
+  for (const text of ['Plan my week', 'I missed 3 sessions', "I'm tired", 'Which day do I skip most?']) assert.notEqual(ask(text).tone, 'unsure', text)
+  for (const athlete of athletes) for (const changes of [{}, { fatigue: 5 }, { logs: [] }, { hours: 0.25 }, { done: { Tue: { minutes: 0, effort: 5, planned: { name: 'Run', type: 'Run', duration: 40, intensity: 5 } } } }]) {
+    const { title, lines } = buildReply(run(changes, athlete))
+    assert.ok(title && lines.length && !/undefined|null|NaN/.test(title + lines.join(' ')))
+  }
 })

@@ -71,6 +71,7 @@ export function analyzeMissedTargets({ logs, target }) {
       missed: latestMissed.length,
     },
     skippedDay: day?.count > 1 ? day.value : null,
+    topReason: reason?.count > 1 ? reason.value : null,
     // The one session type worth bringing back this week.
     priorityType: mostCommon(latestMissed, 'type')?.value ?? null,
     pattern,
@@ -382,8 +383,8 @@ export function adjustRemainingWeek({ plan, done, matches, hours, days, loadLimi
     for (const [row, extra] of added) row.reason = `${extra} min added, to recover part of the time you lost.`
     const back = sum([...added.values()], (n) => n)
     changes.push(back
-      ? { title: `${back} of ${lost} lost min recovered`, why: `Spread over easy days (${names([...added.keys()])}), inside your safe load.${back < lost ? ' The rest is let go.' : ''}` }
-      : { title: `${lost} lost min let go`, why: strained || fatigue >= 4 ? 'You need recovery more than extra minutes.' : 'No easy day has safe room for more.' })
+      ? { title: `${back} of the ${lost} minutes you missed are added back`, why: `Spread over easy days (${names([...added.keys()])}), inside your safe load.${back < lost ? ' The rest is let go.' : ''}` }
+      : { title: `The ${lost} minutes you missed are let go`, why: strained || fatigue >= 4 ? 'You need recovery more than extra minutes.' : 'No easy day has safe room for more.' })
   }
   if (!changes.length) changes.push({ title: 'Rest of the week unchanged', why: 'What you did is close to the plan.' })
 

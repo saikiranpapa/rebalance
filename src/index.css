@@ -3,30 +3,32 @@
 @theme {
   --font-sans: 'Barlow', system-ui, sans-serif;
   --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
-  --color-pitch: #0b1512;
-  --color-turf: #14231d;
-  --color-line: #2c4238;
-  --color-edge: #5f7a6d;
-  --color-chalk: #eef4ef;
-  --color-muted: #a3b6ab;
-  --color-flare: #ff6b2c;
+  --color-paper: #f3f6f7;
+  --color-wash: #e3eaed;
+  --color-line: #c5d0d5;
+  --color-edge: #6b7f88;
+  --color-ink: #12242d;
+  --color-muted: #475962;
+  --color-track: #b4371f;
+  --color-track-deep: #942a15;
 }
 
 @layer base {
-  html { color-scheme: dark; background: var(--color-pitch); }
-  body { @apply font-sans text-base text-chalk; }
+  html { color-scheme: light; background: var(--color-paper); }
+  body { @apply font-sans text-base text-ink; }
   h2 { @apply font-display text-2xl font-semibold text-balance; }
   button:not(:disabled), select, summary { cursor: pointer; }
-  :focus-visible { outline: 2px solid var(--color-chalk); outline-offset: 2px; }
+  :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; }
 }
 
 @layer components {
-  .field { @apply h-11 w-full min-w-0 rounded-md border border-edge bg-pitch px-3 text-base text-chalk; }
+  .field { @apply h-11 w-full min-w-0 rounded-md border border-edge bg-white px-3 text-base text-ink; }
   .label { @apply mb-1 block text-sm font-semibold text-muted; }
-  .chip { @apply min-h-11 rounded-md border border-edge px-3 text-sm font-semibold text-chalk hover:border-chalk; }
-  .chip-on { @apply border-flare bg-flare text-pitch hover:border-flare; }
-  .link { @apply min-h-11 px-2 text-sm font-semibold text-chalk underline underline-offset-4 hover:text-flare; }
+  .chip { @apply min-h-11 rounded-md border border-edge bg-white px-3 text-sm font-semibold text-ink hover:border-ink; }
+  .chip-on { @apply border-ink bg-ink text-white hover:border-ink; }
+  .link { @apply min-h-11 px-2 text-sm font-semibold text-ink underline underline-offset-4 hover:text-track; }
 }
 
 .lane-fill { transition: width 400ms ease-out; }
+.lane:focus-visible { outline-color: #fff; outline-offset: -4px; }
 @media (prefers-reduced-motion: reduce) { .lane-fill { transition: none; } }
