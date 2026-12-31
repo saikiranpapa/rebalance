@@ -5,7 +5,7 @@ export const HARD_RPE = 7
 const STARTER_LOAD = 600 // used when there is no completed training to average
 const MIN_SESSION = 10
 // Weekly load limit as a share of recent average load, by fatigue score.
-const FATIGUE_FACTOR = { 1: 1.1, 2: 1.1, 3: 1, 4: 0.75, 5: 0.6 }
+const FATIGUE_FACTOR = { 1: 1.1, 2: 1.05, 3: 1, 4: 0.75, 5: 0.6 }
 
 const sum = (rows, fn) => rows.reduce((total, row) => total + fn(row), 0)
 const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0)
@@ -101,7 +101,7 @@ export function assessRecovery({ logs, fatigue }) {
     explanation: tired
       ? `Fatigue ${fatigue}/5 cuts the ${baseText} by ${Math.round((1 - factor) * 100)}%, with no hard sessions.`
       : hasBaseline
-        ? factor > 1 ? `Up to 10% above the ${baseText}.` : `Fatigue ${fatigue}/5 holds you at the ${baseText}, with no increase.`
+        ? factor > 1 ? `Fatigue ${fatigue}/5 allows up to ${Math.round((factor - 1) * 100)}% above the ${baseText}.` : `Fatigue ${fatigue}/5 holds you at the ${baseText}, with no increase.`
         : `Uses a ${baseText}.`,
   }
 }

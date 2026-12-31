@@ -66,7 +66,8 @@ function readHours(text, dayCount) {
 function readFatigue(text) {
   const score = text.match(/\bfatigue\D{0,12}(\d+)/)
   if (score) return Math.min(5, Math.max(1, Number(score[1])))
-  if (/\b(not|isn't|never) (\w+ )?(tired|exhausted|fatigued)\b|\b(fresh|well rested|energi[sz]ed|feeling (great|good))\b/.test(text)) return 2
+  if (/\b(not|isn't|never) (\w+ )?(tired|exhausted|fatigued)\b|\bfeeling (great|good)\b/.test(text)) return 2
+  if (/\b(fresh|well rested|energi[sz]ed)\b/.test(text)) return 1
   if (/\b(exhausted|burn(t|ed) out|wrecked|drained|shattered|(very|so|really|extremely) (tired|fatigued)|no energy)\b/.test(text)) return 5
   if (/\b(tired|fatigued|worn out|sleepy)\b/.test(text)) return 4
   return null

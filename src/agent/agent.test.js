@@ -36,13 +36,17 @@ test('1 day gives one session', () => {
 })
 
 test('the load limit falls as fatigue rises', () => {
-  for (const athlete of athletes)
-    for (const [fatigue, factor] of [[1, 1.1], [2, 1.1], [3, 1], [4, 0.75], [5, 0.6]]) {
+  for (const athlete of athletes) {
+    let previousLoad = Infinity
+    for (const [fatigue, factor] of [[1, 1.1], [2, 1.05], [3, 1], [4, 0.75], [5, 0.6]]) {
       const result = run({ fatigue }, athlete)
       assertSafe(result)
       assert.ok(result.totals.load <= result.recovery.averageLoad * factor)
       if (fatigue >= 4) assert.equal(result.totals.hardSessions, 0)
+      assert.ok(result.totals.load < previousLoad, `${athlete.id} fatigue ${fatigue} must be lighter than the level before`)
+      previousLoad = result.totals.load
     }
+  }
 })
 
 test('no logs still gives a cautious plan', () => {
