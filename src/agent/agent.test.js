@@ -78,6 +78,18 @@ test('free text overrides hours, days and fatigue', () => {
   assert.equal(read('only two days this week').days.length, 2)
 })
 
+test('every athlete gets a real workout for the chosen focus area', () => {
+  for (const athlete of athletes)
+    for (const goal of Object.keys(data.targets))
+      for (const focus of ['cardio', 'lower', 'upper', 'core', 'full'])
+        for (const fatigue of [1, 3, 5])
+          for (const hours of [2, athlete.defaults.hours]) {
+            const { plan } = run({ goal, focus, fatigue, hours }, athlete)
+            const real = plan.some((row) => row.intensity > 3 && data.library.find((item) => item.name === row.name).focus.includes(focus))
+            assert.ok(real, JSON.stringify({ athlete: athlete.id, goal, focus, fatigue, hours }))
+          }
+})
+
 test('invalid inputs are rejected', () => {
   for (const changes of [{ hours: null }, { hours: -1 }, { hours: 99 }, { fatigue: 9 }, { logs: [{ ...athletes[0].logs[0], plannedMin: NaN }] }])
     assert.equal(run(changes).status, 'invalid')
