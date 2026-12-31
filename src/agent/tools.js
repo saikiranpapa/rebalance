@@ -4,6 +4,8 @@ export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 export const HARD_RPE = 7
 const STARTER_LOAD = 600 // used when there is no completed training to average
 const MIN_SESSION = 10
+// Weekly load limit as a share of recent average load, by fatigue score.
+const FATIGUE_FACTOR = { 1: 1.1, 2: 1.1, 3: 1, 4: 0.75, 5: 0.6 }
 
 const sum = (rows, fn) => rows.reduce((total, row) => total + fn(row), 0)
 const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0)
@@ -86,7 +88,7 @@ export function assessRecovery({ logs, fatigue }) {
   const hasBaseline = averageLoad > 0
   const base = hasBaseline ? averageLoad : STARTER_LOAD
   const tired = fatigue >= 4
-  const factor = tired ? 0.75 : hasBaseline ? 1.1 : 1
+  const factor = hasBaseline ? FATIGUE_FACTOR[fatigue] : Math.min(1, FATIGUE_FACTOR[fatigue])
   const baseText = hasBaseline ? `recent average load of ${averageLoad}` : `starter load of ${STARTER_LOAD} (no completed sessions to average)`
   return {
     weeklyLoads,
@@ -97,9 +99,9 @@ export function assessRecovery({ logs, fatigue }) {
     changePct: Math.round((factor - 1) * 100),
     allowHardSessions: !tired,
     explanation: tired
-      ? `Fatigue ${fatigue}/5 cuts the ${baseText} by 25%, with no hard sessions.`
+      ? `Fatigue ${fatigue}/5 cuts the ${baseText} by ${Math.round((1 - factor) * 100)}%, with no hard sessions.`
       : hasBaseline
-        ? `Up to 10% above the ${baseText}.`
+        ? factor > 1 ? `Up to 10% above the ${baseText}.` : `Fatigue ${fatigue}/5 holds you at the ${baseText}, with no increase.`
         : `Uses a ${baseText}.`,
   }
 }
@@ -146,7 +148,7 @@ const restDay = (day, reason) => ({ day, name: 'Rest', type: 'Rest', duration: 0
 
 /** 4. Builds seven days: the most sessions that fit, then fills minutes up to the caps. */
 export function generateWeeklySchedule({ matches, hours, days, loadLimit, target, goalLabel, fatigue, priorityType, skippedDay, missedLastWeek }) {
-  const minuteCap = Math.min(Math.floor(hours * 60), target.minutes * (fatigue >= 4 ? 0.75 : 1))
+  const minuteCap = Math.min(Math.floor(hours * 60), target.minutes * Math.min(1, FATIGUE_FACTOR[fatigue]))
   const maxSessions = Math.min(days.length, 6, fatigue >= 4 ? 4 : 6, target.sessions, Math.max(1, Math.floor(minuteCap / 30)))
   let chosen = null
 

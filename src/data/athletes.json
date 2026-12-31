@@ -1,5 +1,5 @@
 [
-  {"id":"runner","name":"Asha Verma","sport":"Runner","note":"Training for a 10K around college","defaults":{"hours":5,"days":["Mon","Tue","Thu","Sat","Sun"],"focus":"cardio","goal":"endurance","fatigue":3},"logs":[
+  {"id":"runner","name":"Asha Verma","sport":"Runner","note":"Training for a 10K around college","defaults":{"hours":5,"days":["Mon","Tue","Thu","Sat","Sun"],"focus":"cardio","goal":"endurance","fatigue":2},"logs":[
     {"id":"run-1-Mon","week":1,"day":"Mon","type":"Run","plannedMin":45,"actualMin":45,"targetRpe":5,"actualRpe":5,"status":"completed","reason":""},
     {"id":"run-1-Tue","week":1,"day":"Tue","type":"Speed","plannedMin":45,"actualMin":45,"targetRpe":8,"actualRpe":8,"status":"completed","reason":""},
     {"id":"run-1-Thu","week":1,"day":"Thu","type":"Run","plannedMin":50,"actualMin":0,"targetRpe":5,"actualRpe":0,"status":"missed","reason":"Schedule clash"},

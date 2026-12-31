@@ -35,11 +35,14 @@ test('1 day gives one session', () => {
   assert.equal(result.totals.sessions, 1)
 })
 
-test('fatigue 5 cuts load by 25% with no hard sessions', () => {
-  const result = run({ fatigue: 5 })
-  assertSafe(result)
-  assert.ok(result.totals.load <= result.recovery.averageLoad * 0.75)
-  assert.equal(result.totals.hardSessions, 0)
+test('the load limit falls as fatigue rises', () => {
+  for (const athlete of athletes)
+    for (const [fatigue, factor] of [[1, 1.1], [2, 1.1], [3, 1], [4, 0.75], [5, 0.6]]) {
+      const result = run({ fatigue }, athlete)
+      assertSafe(result)
+      assert.ok(result.totals.load <= result.recovery.averageLoad * factor)
+      if (fatigue >= 4) assert.equal(result.totals.hardSessions, 0)
+    }
 })
 
 test('no logs still gives a cautious plan', () => {
@@ -82,7 +85,7 @@ test('every athlete gets a real workout for the chosen focus area', () => {
   for (const athlete of athletes)
     for (const goal of Object.keys(data.targets))
       for (const focus of ['cardio', 'lower', 'upper', 'core', 'full'])
-        for (const fatigue of [1, 3, 5])
+        for (const fatigue of [1, 2, 3, 4, 5])
           for (const hours of [2, athlete.defaults.hours]) {
             const { plan } = run({ goal, focus, fatigue, hours }, athlete)
             const real = plan.some((row) => row.intensity > 3 && data.library.find((item) => item.name === row.name).focus.includes(focus))
@@ -112,7 +115,7 @@ test('every input combination stays safe without repairs', () => {
       for (const focus of ['cardio', 'lower', 'upper', 'core', 'full'])
         for (const days of daySets)
           for (const hours of [0.25, 1, 3, 6, 20])
-            for (const fatigue of [1, 3, 5]) {
+            for (const fatigue of [1, 2, 3, 4, 5]) {
               const result = run({ goal, focus, days, hours, fatigue }, athlete)
               assertSafe(result)
               assert.equal(result.safety.repaired, false)
