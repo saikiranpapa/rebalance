@@ -1,0 +1,26 @@
+{
+  "endurance": {
+    "label": "Build endurance",
+    "sessions": 5,
+    "minutes": 255,
+    "hardSessions": 1
+  },
+  "speed": {
+    "label": "Get faster",
+    "sessions": 5,
+    "minutes": 260,
+    "hardSessions": 2
+  },
+  "strength": {
+    "label": "Get stronger",
+    "sessions": 4,
+    "minutes": 220,
+    "hardSessions": 2
+  },
+  "consistency": {
+    "label": "Stay consistent",
+    "sessions": 4,
+    "minutes": 160,
+    "hardSessions": 0
+  }
+}

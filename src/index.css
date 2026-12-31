@@ -1,0 +1,32 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Barlow', system-ui, sans-serif;
+  --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --color-pitch: #0b1512;
+  --color-turf: #14231d;
+  --color-line: #2c4238;
+  --color-edge: #5f7a6d;
+  --color-chalk: #eef4ef;
+  --color-muted: #a3b6ab;
+  --color-flare: #ff6b2c;
+}
+
+@layer base {
+  html { color-scheme: dark; background: var(--color-pitch); }
+  body { @apply font-sans text-base text-chalk; }
+  h2 { @apply font-display text-2xl font-semibold text-balance; }
+  button:not(:disabled), select, summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-chalk); outline-offset: 2px; }
+}
+
+@layer components {
+  .field { @apply h-11 w-full min-w-0 rounded-md border border-edge bg-pitch px-3 text-base text-chalk; }
+  .label { @apply mb-1 block text-sm font-semibold text-muted; }
+  .chip { @apply min-h-11 rounded-md border border-edge px-3 text-sm font-semibold text-chalk hover:border-chalk; }
+  .chip-on { @apply border-flare bg-flare text-pitch hover:border-flare; }
+  .link { @apply min-h-11 px-2 text-sm font-semibold text-chalk underline underline-offset-4 hover:text-flare; }
+}
+
+.lane-fill { transition: width 400ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .lane-fill { transition: none; } }

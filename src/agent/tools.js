@@ -1,0 +1,289 @@
+// Five pure tools. Same input, same output. No I/O, no hidden state.
+
+export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+export const HARD_RPE = 7
+const STARTER_LOAD = 600 // used when there is no completed training to average
+const MIN_SESSION = 10
+
+const sum = (rows, fn) => rows.reduce((total, row) => total + fn(row), 0)
+const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0)
+const isMissed = (log) => log.status === 'missed' || log.actualMin === 0
+
+function mostCommon(rows, key) {
+  const counts = {}
+  for (const row of rows) if (row[key]) counts[row[key]] = (counts[row[key]] ?? 0) + 1
+  const [top] = Object.entries(counts).sort((a, b) => b[1] - a[1])
+  return top ? { value: top[0], count: top[1] } : null
+}
+
+/** 1. Finds skipped and underperforming sessions, completion % and the likely pattern. */
+export function analyzeMissedTargets({ logs, target }) {
+  const missed = logs.filter(isMissed)
+  const underperformed = logs
+    .filter((log) => !isMissed(log))
+    .map((log) => {
+      const issues = []
+      if (log.actualMin < log.plannedMin * 0.8) issues.push(`${log.actualMin} of ${log.plannedMin} min done`)
+      if (log.actualRpe <= log.targetRpe - 2) issues.push(`effort ${log.actualRpe}, target ${log.targetRpe}`)
+      return { ...log, issues }
+    })
+    .filter((log) => log.issues.length)
+
+  const latestWeek = logs.length ? Math.max(...logs.map((log) => log.week)) : null
+  const latest = logs.filter((log) => log.week === latestWeek)
+  const latestMissed = latest.filter(isMissed)
+  const latestMinutes = sum(latest, (log) => (isMissed(log) ? 0 : log.actualMin))
+
+  const setbacks = [...missed, ...underperformed]
+  const day = mostCommon(missed, 'day')
+  const type = mostCommon(missed, 'type')
+  const reason = mostCommon(setbacks, 'reason')
+  let pattern = 'No sessions logged, so there is no pattern to read yet.'
+  if (logs.length && !setbacks.length) pattern = 'No misses. Training is on target.'
+  else if (logs.length) {
+    const parts = []
+    if (day?.count > 1) parts.push(`${day.value} is the day skipped most (${day.count} times)`)
+    if (type?.count > 1) parts.push(`${type.value} is the session type skipped most (${type.count} times)`)
+    if (reason?.count > 1) parts.push(`the main reason is "${reason.value.toLowerCase()}" (${reason.count} of ${setbacks.length} setbacks)`)
+    pattern = parts.length ? `${parts.join('; ')}.` : 'Misses are scattered, with no repeated day, type or reason.'
+    pattern = pattern[0].toUpperCase() + pattern.slice(1)
+  }
+
+  return {
+    totalSessions: logs.length,
+    completionPct: pct(sum(logs, (log) => (isMissed(log) ? 0 : Math.min(log.actualMin, log.plannedMin))), sum(logs, (log) => log.plannedMin)),
+    missed,
+    underperformed,
+    latestWeek: {
+      week: latestWeek,
+      minutes: latestMinutes,
+      targetMinutes: target.minutes,
+      shortfallMinutes: Math.max(0, target.minutes - latestMinutes),
+      sessionsDone: latest.length - latestMissed.length,
+      targetSessions: target.sessions,
+      missed: latestMissed.length,
+    },
+    skippedDay: day?.count > 1 ? day.value : null,
+    // The one session type worth bringing back this week.
+    priorityType: mostCommon(latestMissed, 'type')?.value ?? null,
+    pattern,
+  }
+}
+
+/** 2. Load = minutes x RPE. Returns the most load that is safe this week. */
+export function assessRecovery({ logs, fatigue }) {
+  const weeks = logs.map((log) => log.week)
+  const weeklyLoads = []
+  // A gap week counts as zero, so time off lowers the limit.
+  if (logs.length)
+    for (let week = Math.min(...weeks); week <= Math.max(...weeks); week++)
+      weeklyLoads.push({
+        week,
+        load: sum(logs.filter((log) => log.week === week && !isMissed(log)), (log) => log.actualMin * log.actualRpe),
+      })
+
+  const averageLoad = weeklyLoads.length ? Math.round(sum(weeklyLoads, (w) => w.load) / weeklyLoads.length) : 0
+  const hasBaseline = averageLoad > 0
+  const base = hasBaseline ? averageLoad : STARTER_LOAD
+  const tired = fatigue >= 4
+  const factor = tired ? 0.75 : hasBaseline ? 1.1 : 1
+  const baseText = hasBaseline ? `recent average load of ${averageLoad}` : `starter load of ${STARTER_LOAD} (no completed sessions to average)`
+  return {
+    weeklyLoads,
+    averageLoad,
+    hasBaseline,
+    fatigue,
+    safeLoadLimit: Math.floor(base * factor),
+    changePct: Math.round((factor - 1) * 100),
+    allowHardSessions: !tired,
+    explanation: tired
+      ? `Fatigue ${fatigue}/5 cuts the ${baseText} by 25%, with no hard sessions.`
+      : hasBaseline
+        ? `Up to 10% above the ${baseText}.`
+        : `Uses a ${baseText}.`,
+  }
+}
+
+/** 3. Ranks library sessions by goal, focus and the type being brought back. */
+export function searchExerciseLibrary({ library, goal, focus, maxRpe = 10, priorityType = null }) {
+  const matches = library
+    .filter((item) => item.intensity <= maxRpe)
+    .map((item) => {
+      const goalMatch = item.goals.includes(goal)
+      const focusMatch = item.focus.includes(focus)
+      const priority = item.type === priorityType
+      return { ...item, score: goalMatch * 3 + focusMatch * 3 + priority * 2, priority, relevant: goalMatch || focusMatch }
+    })
+    .filter((item) => item.relevant || item.priority)
+    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
+    .map(({ relevant, ...item }) => item)
+  return { searched: library.length, count: matches.length, matches }
+}
+
+// Best k days: spread out, avoiding the day the athlete usually skips.
+function pickDays(available, k, skippedDay) {
+  const indexes = available.map((day) => DAYS.indexOf(day)).sort((a, b) => a - b)
+  let best = { score: -Infinity, days: [] }
+  for (let mask = 1; mask < 1 << indexes.length; mask++) {
+    const days = indexes.filter((_, i) => mask & (1 << i))
+    if (days.length !== k) continue
+    let score = days.includes(DAYS.indexOf(skippedDay)) ? -4 : 0
+    for (let i = 1; i < days.length; i++) score -= 7 / (days[i] - days[i - 1])
+    if (score > best.score) best = { score, days }
+  }
+  return best.days
+}
+
+function pickHardDays(days, count) {
+  const hard = []
+  for (const day of days) if (hard.length < count && !hard.some((h) => day - h < 2)) hard.push(day)
+  return hard
+}
+
+const restDay = (day, reason) => ({ day, name: 'Rest', type: 'Rest', duration: 0, intensity: 0, load: 0, catchUp: false, reason })
+
+/** 4. Builds seven days: the most sessions that fit, then fills minutes up to the caps. */
+export function generateWeeklySchedule({ matches, hours, days, loadLimit, target, goalLabel, fatigue, priorityType, skippedDay, missedLastWeek }) {
+  const minuteCap = Math.min(Math.floor(hours * 60), target.minutes * (fatigue >= 4 ? 0.75 : 1))
+  const maxSessions = Math.min(days.length, 6, fatigue >= 4 ? 4 : 6, target.sessions, Math.max(1, Math.floor(minuteCap / 30)))
+  let chosen = null
+
+  for (let k = maxSessions; k >= 1 && !chosen; k--) {
+    const dayIndexes = pickDays(days, k, skippedDay)
+    const wantHard = fatigue >= 4 ? 0 : Math.min(target.hardSessions, Math.floor(k / 2))
+    for (let h = wantHard; h >= 0 && !chosen; h--) {
+      const hardDays = pickHardDays(dayIndexes, h)
+      const used = []
+      let catchUpPlaced = false
+      const slots = dayIndexes.map((index) => {
+        const hard = hardDays.includes(index)
+        const pool = matches.filter((m) => (hard ? m.intensity >= HARD_RPE : m.intensity < HARD_RPE) && !used.includes(m))
+        const typeCount = (m) => used.filter((u) => u.type === m.type).length
+        // Repeats cost points for variety, the catch-up bonus counts once, and light work is favoured only when tired.
+        const rank = (m) =>
+          m.score - typeCount(m) * 1.5 - (m.priority && catchUpPlaced ? 2 : 0) + (m.intensity <= 3 ? (fatigue >= 4 ? 2 : -3) : 0)
+        const session = [...pool].sort((a, b) => rank(b) - rank(a))[0]
+        if (!session) return null
+        used.push(session)
+        const catchUp = !catchUpPlaced && session.type === priorityType
+        catchUpPlaced ||= catchUp
+        return { index, session, hard, catchUp, duration: session.minMinutes }
+      })
+      if (slots.some((slot) => !slot)) continue
+      const fits = (list) => sum(list, (s) => s.duration) <= minuteCap && sum(list, (s) => s.duration * s.session.intensity) <= loadLimit
+      if (fits(slots)) chosen = { slots, fits }
+      else if (k === 1) {
+        // Very little time or load: take the best single session that still fits.
+        const session = matches.find((m) => m.intensity < HARD_RPE && fits([{ session: m, duration: m.minMinutes }]))
+        if (session) chosen = { fits, slots: [{ index: dayIndexes[0], session, hard: false, catchUp: session.type === priorityType, duration: session.minMinutes }] }
+      }
+    }
+  }
+
+  if (chosen) {
+    // Add five minutes at a time, evenly, until a cap stops every session.
+    let grew = true
+    while (grew) {
+      grew = false
+      for (const slot of chosen.slots) {
+        if (slot.duration + 5 > slot.session.maxMinutes) continue
+        slot.duration += 5
+        if (chosen.fits(chosen.slots)) grew = true
+        else slot.duration -= 5
+      }
+    }
+  }
+
+  const slots = chosen?.slots ?? []
+  const plan = DAYS.map((day, index) => {
+    const slot = slots.find((s) => s.index === index)
+    if (!slot) {
+      if (!days.includes(day)) return restDay(day, 'You are not available, so this is a rest day.')
+      if (day === skippedDay) return restDay(day, `You skip ${day} most often, so nothing important sits here.`)
+      return restDay(day, 'Kept free so your body can absorb the training.')
+    }
+    const { session, hard, catchUp, duration } = slot
+    let reason = `Steady work towards your goal: ${goalLabel.toLowerCase()}.`
+    if (session.intensity <= 5) reason = 'Easy effort that builds training without much strain.'
+    if (session.intensity <= 3) reason = 'Light movement to help you recover.'
+    if (hard) reason = 'Key hard session, with no hard session the day before or after.'
+    if (catchUp) reason = `Brings back ${session.type.toLowerCase()} work you missed last week.${hard ? ' No hard session on either side.' : ''}`
+    else if (fatigue >= 4 && session.intensity > 3) reason = `Kept below hard effort because your fatigue is ${fatigue}/5.`
+    return { day, name: session.name, type: session.type, duration, intensity: session.intensity, load: duration * session.intensity, catchUp, reason }
+  })
+
+  const catchUps = plan.filter((row) => row.catchUp).length
+  return { plan, totals: planTotals(plan), catchUpSessions: catchUps, letGo: Math.max(0, missedLastWeek - catchUps) }
+}
+
+export function planTotals(plan) {
+  const training = plan.filter((row) => row.duration > 0)
+  return {
+    sessions: training.length,
+    minutes: sum(training, (row) => row.duration),
+    load: sum(training, (row) => row.load),
+    hardSessions: training.filter((row) => row.intensity >= HARD_RPE).length,
+    restDays: plan.length - training.length,
+  }
+}
+
+/** 5. Checks every safety rule and repairs any violation. */
+export function validatePlanSafety({ plan, hours, days, loadLimit }) {
+  const fixed = plan.map((row) => ({ ...row }))
+  const checks = []
+  const training = () => fixed.filter((row) => row.duration > 0)
+  const toRest = (row, reason) => Object.assign(row, restDay(row.day, reason))
+  const check = (rule, limit, repair) => {
+    const repairs = repair()
+    checks.push({ rule, limit, status: repairs.length ? 'repaired' : 'passed', repairs })
+  }
+  // Shortens the longest session until the total fits.
+  const trim = (over, why) => {
+    const touched = new Set()
+    while (over()) {
+      const row = training().sort((a, b) => b.duration - a.duration)[0]
+      touched.add(row.day)
+      if (row.duration - 5 < MIN_SESSION) toRest(row, `Removed to stay within ${why}.`)
+      else {
+        row.duration -= 5
+        row.load = row.duration * row.intensity
+      }
+    }
+    return touched.size ? [`Shortened ${[...touched].join(', ')} to stay within ${why}`] : []
+  }
+
+  check('Available days only', days.join(', ') || 'none', () =>
+    training().filter((row) => !days.includes(row.day)).map((row) => {
+      toRest(row, 'You are not available, so this is a rest day.')
+      return `Cleared ${row.day}`
+    }))
+
+  check('Missed work is not crammed in', 'one catch-up session at most', () =>
+    training().filter((row) => row.catchUp).slice(1).map((row) => {
+      toRest(row, 'Extra catch-up work removed.')
+      return `Removed the extra catch-up on ${row.day}`
+    }))
+
+  check('At least one rest day', '1 or more', () => {
+    if (training().length < 7) return []
+    const row = training().sort((a, b) => a.load - b.load)[0]
+    toRest(row, 'Turned into the weekly rest day.')
+    return [`Made ${row.day} a rest day`]
+  })
+
+  check('No hard sessions on consecutive days', `hard = RPE ${HARD_RPE}+`, () => {
+    const repairs = []
+    for (let i = 1; i < fixed.length; i++)
+      if (fixed[i].intensity >= HARD_RPE && fixed[i - 1].intensity >= HARD_RPE) {
+        const row = fixed[i]
+        Object.assign(row, { intensity: 5, load: row.duration * 5, reason: `Eased to RPE 5 because ${fixed[i - 1].day} is hard.` })
+        repairs.push(`Eased ${row.day} to RPE 5`)
+      }
+    return repairs
+  })
+
+  check('Within available hours', `${hours} h`, () => trim(() => sum(training(), (r) => r.duration) > hours * 60, 'your available hours'))
+  check('Within safe load', `${loadLimit}`, () => trim(() => sum(training(), (r) => r.load) > loadLimit, 'the safe load limit'))
+
+  return { safe: true, repaired: checks.some((c) => c.status === 'repaired'), checks, plan: fixed, totals: planTotals(fixed) }
+}

@@ -1,0 +1,158 @@
+import { DAYS } from '../agent/tools.js'
+
+const EXAMPLES = [
+  "Rebalance my week. I only have 3 hours and can't train Monday.",
+  'Why am I missing sessions?',
+  "I'm exhausted. Give me a lighter week.",
+]
+const FOCUS = { cardio: 'Cardio', lower: 'Lower body', upper: 'Upper body', core: 'Core', full: 'Full body' }
+const FATIGUE = ['Fresh', 'Good', 'Okay', 'Tired', 'Exhausted']
+
+export default function Inputs({ athletes, athleteId, onAthlete, form, update, targets, request, onRequest, onSubmit, overrides }) {
+  const hours = Number(form.hours)
+  const hoursError = form.hours.trim() === '' || !(hours >= 0 && hours <= 40)
+  const toggleDay = (day) =>
+    update({ days: DAYS.filter((d) => (d === day ? !form.days.includes(d) : form.days.includes(d))) })
+  const note = (key, text) =>
+    overrides[key] !== undefined && <p className="mt-1 text-sm text-flare">Your request sets this to {text}.</p>
+
+  return (
+    <>
+      <section>
+        <h2>Athlete</h2>
+        <div className="mt-3 grid gap-2">
+          {athletes.map((athlete) => {
+            const on = athlete.id === athleteId
+            return (
+              <button
+                key={athlete.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => onAthlete(athlete.id)}
+                className={`rounded-md border px-4 py-3 text-left ${on ? 'border-flare bg-turf' : 'border-line hover:border-edge'}`}
+              >
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="font-semibold">{athlete.name}</span>
+                  <span className={`text-sm ${on ? 'text-flare' : 'text-muted'}`}>{athlete.sport}</span>
+                </span>
+                <span className="block text-sm text-muted">{athlete.note}</span>
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          onSubmit()
+        }}
+      >
+        <h2>
+          <label htmlFor="request">Ask the agent</label>
+        </h2>
+        <textarea
+          id="request"
+          rows={3}
+          maxLength={400}
+          value={request}
+          onChange={(event) => onRequest(event.target.value)}
+          placeholder="Optional. Hours, days or tiredness written here replace the values below."
+          className="field mt-3 h-auto py-2 placeholder:text-muted"
+        />
+        <div className="mt-2 grid gap-2">
+          {EXAMPLES.map((example) => (
+            <button key={example} type="button" onClick={() => onSubmit(example)} className="chip py-2 text-left font-normal">
+              {example}
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 flex gap-2">
+          <button type="submit" className="min-h-12 flex-1 rounded-md bg-flare px-4 font-display text-xl font-semibold text-pitch hover:bg-chalk">
+            Run agent
+          </button>
+          {request && (
+            <button type="button" onClick={() => onSubmit('')} className="link">
+              Clear request
+            </button>
+          )}
+        </div>
+      </form>
+
+      <section>
+        <h2>This week</h2>
+        <div className="mt-3 space-y-5">
+          <div>
+            <label className="label" htmlFor="hours">Hours available</label>
+            <input
+              id="hours"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              max="40"
+              step="0.5"
+              value={form.hours}
+              onChange={(event) => update({ hours: event.target.value })}
+              aria-invalid={hoursError}
+              aria-describedby="hours-note"
+              className="field"
+            />
+            <div id="hours-note">
+              {hoursError && overrides.hours === undefined && <p className="mt-1 text-sm text-flare">Enter a number from 0 to 40.</p>}
+              {note('hours', `${overrides.hours} h`)}
+            </div>
+          </div>
+          <fieldset>
+            <legend className="label">Days available</legend>
+            <div className="grid grid-cols-7 gap-1">
+              {DAYS.map((day) => (
+                <button
+                  key={day}
+                  type="button"
+                  aria-pressed={form.days.includes(day)}
+                  onClick={() => toggleDay(day)}
+                  className={`chip px-0 ${form.days.includes(day) ? 'chip-on' : ''}`}
+                >
+                  {day}
+                </button>
+              ))}
+            </div>
+            {note('days', overrides.days?.join(', ') || 'no days')}
+          </fieldset>
+          <fieldset>
+            <legend className="label">Fatigue: {form.fatigue}, {FATIGUE[form.fatigue - 1].toLowerCase()}</legend>
+            <div className="grid grid-cols-5 gap-1">
+              {FATIGUE.map((label, i) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={form.fatigue === i + 1}
+                  aria-label={`Fatigue ${i + 1}, ${label}`}
+                  onClick={() => update({ fatigue: i + 1 })}
+                  className={`chip px-0 ${form.fatigue === i + 1 ? 'chip-on' : ''}`}
+                >
+                  {i + 1}
+                </button>
+              ))}
+            </div>
+            {note('fatigue', `${overrides.fatigue}`)}
+          </fieldset>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label" htmlFor="focus">Focus area</label>
+              <select id="focus" className="field" value={form.focus} onChange={(event) => update({ focus: event.target.value })}>
+                {Object.entries(FOCUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor="goal">Goal</label>
+              <select id="goal" className="field" value={form.goal} onChange={(event) => update({ goal: event.target.value })}>
+                {Object.entries(targets).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+    </>
+  )
+}

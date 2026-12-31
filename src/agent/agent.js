@@ -1,0 +1,234 @@
+import {
+  DAYS,
+  analyzeMissedTargets,
+  assessRecovery,
+  generateWeeklySchedule,
+  searchExerciseLibrary,
+  validatePlanSafety,
+} from './tools.js'
+
+const JOINT = '(knee|ankle|hip|back|shoulder|wrist|elbow|neck|foot|shin|hamstring|calf|groin)'
+const PAIN = new RegExp(
+  `\\b(pain(s|ful)?|hurt\\w*|injur\\w*|sprain\\w*|strain(ed)?|torn|tore|fractur\\w*|swollen|swelling|dizzy|faint\\w*|aching|aches?|concussion|(broke|broken) my|chest tightness|tight chest|pulled (a|my) \\w+|(twisted|rolled) my|sore ${JOINT}|${JOINT} (is|are|feels) (\\w+ )?sore)\\b`,
+)
+const NO_PAIN = /\b(no|not|without|zero|never) (any |more )?(pain|injur|hurt)\w*( or (pain|injur)\w*)?|\b(pain|injury)[- ]free\b/g
+const DAY = '(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)s?'
+const NUMBERS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
+const toDay = (word) => DAYS.find((day) => day.toLowerCase() === word.slice(0, 3))
+
+function readDays(text, formDays) {
+  let include = []
+  let exclude = []
+  let everyDay = false
+  let count = null
+  const clauses = text.split(new RegExp(`[.;!?\\n]|\\bbut\\b|\\bso\\b|\\band (?=i\\b|can|only)|,(?!\\s*(?:and |or )?${DAY}\\b)`))
+  for (const raw of clauses) {
+    if (/\b(missed|skipped|missing|skipping|last|yesterday)\b/.test(raw)) continue // about the past
+    const clause = raw
+      .replace(new RegExp(`\\b(${DAY})\\s*(?:-|to|through)\\s*(${DAY})\\b`, 'g'), (_, a, b) => {
+        const [from, to] = [DAYS.indexOf(toDay(a)), DAYS.indexOf(toDay(b))]
+        return from <= to ? DAYS.slice(from, to + 1).join(' ').toLowerCase() : `${a} ${b}`
+      })
+      .replace(/\bweekends?\b/g, 'sat sun')
+      .replace(/\bweekdays?\b/g, 'mon tue wed thu fri')
+    if (/\b(every ?day|all (week|days)|daily|any day)\b/.test(clause)) everyDay = true
+    const number = clause.match(/(?<!\b(?:in|for|past) )\b([0-7]) days?\b(?! ago)/)
+    if (number) count = Number(number[1])
+    // Days before the negative word are available, days after it are not.
+    const found = [...clause.matchAll(new RegExp(`\\b${DAY}\\b`, 'g'))]
+    const negative = clause.match(/\b(can't|cannot|cant|can not|not|no|except|busy|unavailable|off|without|rest|away|avoid)\b/)
+    for (const match of found) {
+      const day = toDay(match[0])
+      const bothSides = negative && /busy|unavailable|off|away|can't|cannot|cant|can not/.test(negative[0])
+      const after = negative && (match.index > negative.index || (bothSides && !/\b(train|only|available|free)\b/.test(clause.slice(0, negative.index))))
+      ;(after ? exclude : include).push(day)
+    }
+  }
+  if (!include.length && !exclude.length && !everyDay && count === null) return null
+  let days = DAYS.filter((day) => (include.length ? include : everyDay ? DAYS : formDays).includes(day) && !exclude.includes(day))
+  if (count !== null && count < days.length)
+    days = Array.from({ length: count }, (_, i) => days[Math.floor((i * days.length) / count)])
+  return days
+}
+
+function readHours(text, dayCount) {
+  const usable = text.replace(/\b(slept|sleep|sleeping|missed|lost|skipped)\b[^.,;!?]*/g, ' ')
+  const half = /\bhalf an hour\b/.test(usable)
+  const clean = usable.replace(/\bhalf an hour\b/g, '30 min').replace(/\ban hour\b/g, '1 hour').replace(/(\d+) and a half hours?/g, '$1.5 hours')
+  const hours = clean.match(/(\d+(?:\.\d+)?)[\s-]*(?:hours?|hrs?|h)\b/)
+  const minutes = clean.match(/(\d+)[\s-]*(?:minutes?|mins?)\b/)
+  if (!hours && !minutes && !half) return null
+  const total = Number(hours?.[1] ?? 0) + Number(minutes?.[1] ?? 0) / 60
+  const perDay = /\b(hours?|hrs?|h|minutes?|mins?) (per|a|each|every) ?day\b|\bdaily\b/.test(clean)
+  return Math.round(total * (perDay ? dayCount : 1) * 100) / 100
+}
+
+function readFatigue(text) {
+  const score = text.match(/\bfatigue\D{0,12}(\d+)/)
+  if (score) return Math.min(5, Math.max(1, Number(score[1])))
+  if (/\b(not|isn't|never) (\w+ )?(tired|exhausted|fatigued)\b|\b(fresh|well rested|energi[sz]ed|feeling (great|good))\b/.test(text)) return 2
+  if (/\b(exhausted|burn(t|ed) out|wrecked|drained|shattered|(very|so|really|extremely) (tired|fatigued)|no energy)\b/.test(text)) return 5
+  if (/\b(tired|fatigued|worn out|sleepy)\b/.test(text)) return 4
+  return null
+}
+
+/** Turns free text into an intent plus any overrides for hours, days and fatigue. */
+export function interpretRequest(request, form) {
+  const text = (request ?? '')
+    .toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/\b(no|not) more than\b/g, 'max')
+    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b(?= (?:hours?|hrs?|days?|minutes?|mins?|and a half))/g, (word) => NUMBERS[word])
+
+  if (PAIN.test(text.replace(NO_PAIN, ' '))) return { intent: 'stop', overrides: {} }
+
+  const overrides = {}
+  const days = readDays(text, form.days)
+  if (days) overrides.days = days
+  const hours = readHours(text, (days ?? form.days).length)
+  if (hours !== null) overrides.hours = hours
+  const fatigue = readFatigue(text)
+  if (fatigue !== null) overrides.fatigue = fatigue
+
+  const wantsPlan = /\b(plan|schedule|rebalance|build|adjust|fix|give me|make|create)\b/.test(text)
+  let intent = 'plan'
+  if (!wantsPlan && /\bwhy\b|\banaly[sz]e\b|\bpattern\b|\bwhat (did|have) i (miss|skip)|\bhow (am|did|have) i\b/.test(text)) intent = 'analysis'
+  return { intent, overrides }
+}
+
+export function validateInput({ logs, hours, days, fatigue }) {
+  const errors = []
+  if (typeof hours !== 'number' || !Number.isFinite(hours) || hours < 0 || hours > 40) errors.push('Hours this week must be a number from 0 to 40.')
+  if (!Array.isArray(days) || days.some((day) => !DAYS.includes(day))) errors.push('Available days are not valid.')
+  if (!Number.isInteger(fatigue) || fatigue < 1 || fatigue > 5) errors.push('Fatigue must be a whole number from 1 to 5.')
+  const between = (n, min, max) => Number.isFinite(n) && n >= min && n <= max
+  for (const log of logs) {
+    const done = log.status !== 'missed' && log.actualMin > 0
+    if (!between(log.plannedMin, 1, 300) || !between(log.actualMin, 0, 300) || !between(log.targetRpe, 1, 10) || (done && !between(log.actualRpe, 1, 10)))
+      errors.push(`Week ${log.week} ${log.day} ${log.type}: minutes must be up to 300 and RPE 1 to 10.`)
+  }
+  return errors
+}
+
+/** Runs the agent: interpret, choose tools, run them in order, log each step. */
+export function runAgent(form, { library, targets }) {
+  const log = []
+  const skipped = []
+  const step = (tool, why, input, run, summarize) => {
+    const start = performance.now()
+    const output = run()
+    log.push({ step: log.length + 1, tool, why, input, summary: summarize(output), output, durationMs: performance.now() - start })
+    return output
+  }
+  const skip = (why, ...tools) => tools.forEach((tool) => skipped.push({ tool, why }))
+  const done = (status, extra) => ({ status, input: form, log, skipped, ...extra })
+
+  const { intent, overrides } = step(
+    'interpretRequest',
+    'Every run starts by working out what you want and checking for pain or injury.',
+    { request: form.request || '(empty)', hours: form.hours, days: form.days, fatigue: form.fatigue },
+    () => interpretRequest(form.request, form),
+    (r) => {
+      if (r.intent === 'stop') return 'Pain or injury mentioned. Planning stopped.'
+      const changes = Object.entries(r.overrides).map(([key, value]) => `${key} = ${Array.isArray(value) ? value.join(', ') || 'none' : value}`)
+      return `Task: ${r.intent === 'analysis' ? 'explain missed sessions' : 'build a weekly plan'}. ${changes.length ? `Your text sets ${changes.join('; ')}.` : 'Using the form values.'}`
+    },
+  )
+
+  if (intent === 'stop') {
+    skip('No planning when pain or injury is mentioned.', 'analyzeMissedTargets', 'assessRecovery', 'searchExerciseLibrary', 'generateWeeklySchedule', 'validatePlanSafety')
+    return done('stop', { overrides })
+  }
+
+  const used = { ...form, ...overrides }
+  const errors = validateInput(used)
+  if (errors.length) {
+    skip('Inputs need fixing first.', 'analyzeMissedTargets', 'assessRecovery', 'searchExerciseLibrary', 'generateWeeklySchedule', 'validatePlanSafety')
+    return done('invalid', { overrides, errors })
+  }
+
+  const { logs, hours, days, fatigue, focus, goal } = used
+  const target = targets[goal]
+  const analysis = step(
+    'analyzeMissedTargets',
+    intent === 'analysis' ? 'You asked about missed sessions, and this tool answers that.' : 'The plan must respond to what was missed and why.',
+    { sessionsLogged: logs.length, goal, target },
+    () => analyzeMissedTargets({ logs, target }),
+    (r) => (r.totalSessions ? `${r.completionPct}% completed, ${r.missed.length} skipped, ${r.underperformed.length} underperforming. ${r.pattern}` : r.pattern),
+  )
+  if (intent === 'analysis') {
+    skip('A question about missed sessions needs analysis only.', 'assessRecovery', 'searchExerciseLibrary', 'generateWeeklySchedule', 'validatePlanSafety')
+    return done('analysis', { overrides, used, analysis })
+  }
+
+  const recovery = step(
+    'assessRecovery',
+    'A safe load limit is needed before adding any training.',
+    { sessionsLogged: logs.length, fatigue },
+    () => assessRecovery({ logs, fatigue }),
+    (r) => `Safe load limit ${r.safeLoadLimit}. ${r.explanation}`,
+  )
+  if (hours === 0 || !days.length) {
+    skip('There is no training time to plan.', 'searchExerciseLibrary', 'generateWeeklySchedule', 'validatePlanSafety')
+    return done('no-time', { overrides, used, analysis, recovery })
+  }
+
+  const priorityType = analysis.priorityType
+  const search = step(
+    'searchExerciseLibrary',
+    'Finds sessions that match your goal and focus within the allowed effort.',
+    { goal, focus, maxRpe: recovery.allowHardSessions ? 10 : 6, priorityType },
+    () => searchExerciseLibrary({ library, goal, focus, maxRpe: recovery.allowHardSessions ? 10 : 6, priorityType }),
+    (r) => `${r.count} of ${r.searched} sessions match. Best match: ${r.matches[0]?.name ?? 'none'}.`,
+  )
+
+  const scheduleInput = { hours, days, loadLimit: recovery.safeLoadLimit, target, goalLabel: target.label, fatigue, priorityType, skippedDay: analysis.skippedDay, missedLastWeek: analysis.latestWeek.missed }
+  const draft = step(
+    'generateWeeklySchedule',
+    'Turns the findings, load limit and matching sessions into seven days.',
+    { ...scheduleInput, matches: `${search.count} sessions from searchExerciseLibrary` },
+    () => generateWeeklySchedule({ ...scheduleInput, matches: search.matches }),
+    (r) => `${r.totals.sessions} sessions, ${r.totals.minutes} min, load ${r.totals.load}, ${r.totals.restDays} rest days.`,
+  )
+
+  const safety = step(
+    'validatePlanSafety',
+    'No plan is shown until every safety rule has been checked.',
+    { plan: 'draft from generateWeeklySchedule', hours, days, loadLimit: recovery.safeLoadLimit },
+    () => validatePlanSafety({ plan: draft.plan, hours, days, loadLimit: recovery.safeLoadLimit }),
+    (r) => (r.repaired ? `Repaired: ${r.checks.flatMap((c) => c.repairs).join('; ')}.` : `All ${r.checks.length} rules passed. No repairs needed.`),
+  )
+
+  return done('plan', {
+    overrides, used, analysis, recovery, safety,
+    plan: safety.plan,
+    totals: safety.totals,
+    adjustments: explainAdjustments({ analysis, recovery, draft, totals: safety.totals, used, target }),
+  })
+}
+
+function explainAdjustments({ analysis, recovery, draft, totals, used, target }) {
+  const list = []
+  const { latestWeek, priorityType, skippedDay } = analysis
+  list.push({ title: `Weekly load capped at ${recovery.safeLoadLimit}`, why: recovery.explanation })
+  if (draft.catchUpSessions) {
+    const rest = draft.letGo ? ` The other ${draft.letGo === 1 ? 'one is' : `${draft.letGo} are`} let go, because cramming missed work into one week raises injury risk.` : ''
+    list.push({ title: `One ${priorityType.toLowerCase()} session brought back`, why: `You missed ${latestWeek.missed} last week.${rest}` })
+  } else if (latestWeek.missed) {
+    list.push({ title: 'Missed work let go', why: `You missed ${latestWeek.missed} last week, and catching up did not fit safely this week.` })
+  }
+  if (skippedDay && used.days.includes(skippedDay)) {
+    const planned = draft.plan.find((row) => row.day === skippedDay).duration > 0
+    if (!planned) list.push({ title: `${skippedDay} kept free`, why: `You skip ${skippedDay} most often, so sessions moved to days you usually keep.` })
+  }
+  if (totals.minutes < target.minutes)
+    list.push({
+      title: `${totals.minutes} min planned, against a ${target.minutes} min target`,
+      why: used.hours * 60 < target.minutes && totals.minutes > used.hours * 60 - 10
+        ? `You have ${used.hours} h this week, and the plan uses what is available.`
+        : used.fatigue >= 4
+          ? 'You are tired, so the week is shorter as well as easier.'
+          : 'The safe load limit and your free days come before hitting the full target.',
+    })
+  return list
+}
