@@ -25,7 +25,7 @@ export default function Results({ result, before, targets, pins, onPins }) {
           Add at least a few minutes and one available day to get a plan. A full week off is fine, and there is nothing to make up later.
         </Notice>
       )}
-      {analysis && <Findings analysis={analysis} recovery={recovery} adjustments={adjustments} />}
+      {analysis && <Findings analysis={analysis} recovery={recovery} adjustments={adjustments} logs={result.used.logs} />}
       {status === 'analysis' && (
         <p className="text-muted">You asked a question, so only the analysis ran. Clear the request to get a plan.</p>
       )}
@@ -45,7 +45,54 @@ function Notice({ title, children }) {
   )
 }
 
-function Findings({ analysis, recovery, adjustments }) {
+function WeeklyChart({ logs }) {
+  const weeks = [...new Set(logs.map((log) => log.week))].sort().map((week) => {
+    const rows = logs.filter((log) => log.week === week)
+    const total = (key) => rows.reduce((sum, log) => sum + log[key], 0)
+    return { week, planned: total('plannedMin'), done: total('actualMin') }
+  })
+  const longest = Math.max(...weeks.flatMap((w) => [w.planned, w.done]))
+  const width = (minutes) => ({ width: `${(minutes / longest) * 100}%` })
+  return (
+    <figure className="mt-6">
+      <figcaption className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <span className="font-display text-xl font-semibold">Planned and completed minutes</span>
+        <span className="flex gap-4 text-sm text-muted">
+          <span className="flex items-center gap-2"><span className="h-3 w-3 rounded-sm bg-flare" />Completed</span>
+          <span className="flex items-center gap-2"><span className="h-3 w-3 rounded-sm bg-line" />Planned</span>
+        </span>
+      </figcaption>
+      <ul className="mt-3 space-y-3">
+        {weeks.map(({ week, planned, done }) => (
+          <li key={week} className="grid grid-cols-[4rem_minmax(0,1fr)_6.5rem] items-center gap-3 text-sm">
+            <span className="font-semibold">Week {week}</span>
+            <span aria-hidden="true" className="relative h-4">
+              <span className="absolute inset-y-0 left-0 rounded-r bg-line" style={width(planned)} />
+              <span className="lane-fill absolute inset-y-0 left-0 rounded-r bg-flare" style={width(done)} />
+            </span>
+            <span className="text-right tabular-nums">{done} of {planned}</span>
+          </li>
+        ))}
+      </ul>
+    </figure>
+  )
+}
+
+function LoadMeter({ load, limit }) {
+  return (
+    <div className="mt-4">
+      <p className="flex justify-between gap-4 text-sm">
+        <span className="font-semibold">Safe load used</span>
+        <span className="tabular-nums">{load} of {limit}</span>
+      </p>
+      <div aria-hidden="true" className="mt-1 h-3 rounded-r bg-line">
+        <div className="lane-fill h-full rounded-r bg-flare" style={{ width: `${Math.min(100, (load / limit) * 100)}%` }} />
+      </div>
+    </div>
+  )
+}
+
+function Findings({ analysis, recovery, adjustments, logs }) {
   const { missed, underperformed, latestWeek } = analysis
   const stats = [
     [`${analysis.completionPct}%`, 'of planned minutes done'],
@@ -67,6 +114,7 @@ function Findings({ analysis, recovery, adjustments }) {
           ))}
         </dl>
       )}
+      {logs.length > 0 && <WeeklyChart logs={logs} />}
       <p className="mt-4 max-w-prose">{analysis.pattern}</p>
       {latestWeek.week && (
         <p className="mt-2 max-w-prose text-muted">
@@ -150,7 +198,8 @@ function Plan({ result, pins, onPins }) {
         <p className="tabular-nums text-muted">{plural(totals.sessions, 'session')}, {totals.minutes} min, load {totals.load}</p>
       </div>
       {totals.sessions === 0 && <p className="mt-3">Nothing fits inside your time and safe load limit, so this is a full rest week.</p>}
-      {totals.sessions > 0 && <p className="mt-2 max-w-prose">{timeNote}</p>}
+      {totals.sessions > 0 && <LoadMeter load={totals.load} limit={result.recovery.safeLoadLimit} />}
+      {totals.sessions > 0 && <p className="mt-3 max-w-prose">{timeNote}</p>}
       <ol className="mt-4 border-t-2 border-edge">
         {plan.map((row) => (
           <li key={row.day} className="grid grid-cols-[3.25rem_minmax(0,1fr)] border-b-2 border-edge py-3">
