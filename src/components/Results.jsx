@@ -5,7 +5,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 const effort = (rpe) => (rpe >= HARD_RPE ? 'Hard' : rpe >= 5 ? 'Moderate' : 'Easy')
 const fill = (rpe) => (rpe >= HARD_RPE ? 'bg-flare' : rpe >= 5 ? 'bg-flare/60' : 'bg-flare/30')
 
-export default function Results({ result, before, targets, pins, onPins }) {
+export default function Results({ result, before, targets, pins, onPins, done, onDone }) {
   const { status, analysis, recovery, plan, adjustments, errors } = result
   return (
     <div className="space-y-12">
@@ -29,7 +29,7 @@ export default function Results({ result, before, targets, pins, onPins }) {
       {status === 'analysis' && (
         <p className="text-muted">You asked a question, so only the analysis ran. Clear the request to get a plan.</p>
       )}
-      {plan && <Plan result={result} pins={pins} onPins={onPins} />}
+      {plan && <Plan result={result} pins={pins} onPins={onPins} done={done} onDone={onDone} />}
       {plan && <Comparison before={before} after={result} targets={targets} />}
       <ActionLog log={result.log} skipped={result.skipped} />
     </div>
@@ -151,6 +151,58 @@ function Findings({ analysis, recovery, adjustments, logs }) {
   )
 }
 
+// Records what really happened on a day, so the days after it can adjust.
+function DoneEditor({ row, done, onDone, children }) {
+  const [draft, setDraft] = useState(null) // null when closed
+  const [error, setError] = useState('')
+
+  if (row.done) {
+    const undo = () => {
+      const { [row.day]: _, ...rest } = done
+      onDone(rest)
+    }
+    return <button type="button" className="link -ml-2" aria-label={`Undo done for ${row.day}`} onClick={undo}>Undo</button>
+  }
+  const record = (minutes, effort) => {
+    const { name, type, duration, intensity, catchUp } = row
+    onDone({ ...done, [row.day]: { minutes, effort, planned: { name, type, duration, intensity, catchUp } } })
+    setDraft(null)
+  }
+  function save(event) {
+    event.preventDefault()
+    const minutes = Number(draft.minutes)
+    const effort = Number(draft.effort)
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 300) return setError('Enter whole minutes from 1 to 300.')
+    if (!Number.isInteger(effort) || effort < 1 || effort > 10) return setError('Enter effort from 1 to 10.')
+    record(minutes, effort)
+  }
+  if (!draft)
+    return (
+      <div className="-ml-2 flex flex-wrap">
+        <button type="button" className="link" aria-label={`Mark ${row.day} as done`} onClick={() => { setError(''); setDraft({ minutes: String(row.duration), effort: String(row.intensity) }) }}>Mark as done</button>
+        {children}
+      </div>
+    )
+  const field = (key, label, max) => (
+    <label className="grid gap-1 text-sm text-muted">
+      {label}
+      <input className="field max-w-28" type="number" inputMode="numeric" min="1" max={max} value={draft[key]} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />
+    </label>
+  )
+  return (
+    <form noValidate onSubmit={save} className="mt-2">
+      <div className="flex flex-wrap items-end gap-2">
+        {field('minutes', 'Minutes done', 300)}
+        {field('effort', 'Effort, 1 to 10', 10)}
+        <button type="submit" className="chip chip-on">Save</button>
+        <button type="button" className="chip" onClick={() => record(0, row.intensity)}>I skipped it</button>
+        <button type="button" className="link" onClick={() => setDraft(null)}>Cancel</button>
+      </div>
+      {error && <p role="alert" className="mt-1 text-sm text-flare">{error}</p>}
+    </form>
+  )
+}
+
 function MinutesEditor({ row, pins, onPins }) {
   const [draft, setDraft] = useState(null) // null when closed
   const [error, setError] = useState('')
@@ -171,7 +223,7 @@ function MinutesEditor({ row, pins, onPins }) {
 
   if (draft === null)
     return (
-      <div className="-ml-2">
+      <div>
         <button type="button" className="link" aria-label={`Change minutes for ${row.day}`} onClick={() => setDraft(String(row.duration))}>Change minutes</button>
         {pinned && <button type="button" className="link" aria-label={`Undo your change for ${row.day}`} onClick={reset}>Undo my change</button>}
       </div>
@@ -188,7 +240,7 @@ function MinutesEditor({ row, pins, onPins }) {
   )
 }
 
-function Plan({ result, pins, onPins }) {
+function Plan({ result, pins, onPins, done, onDone }) {
   const { plan, totals, safety, timeNote } = result
   const longest = Math.max(60, ...plan.map((row) => row.duration))
   return (
@@ -197,7 +249,7 @@ function Plan({ result, pins, onPins }) {
         <h2>Your 7-day plan</h2>
         <p className="tabular-nums text-muted">{plural(totals.sessions, 'session')}, {totals.minutes} min, load {totals.load}</p>
       </div>
-      {totals.sessions === 0 && <p className="mt-3">Nothing fits inside your time and safe load limit, so this is a full rest week.</p>}
+      {totals.sessions === 0 && !plan.some((row) => row.done) && <p className="mt-3">Nothing fits inside your time and safe load limit, so this is a full rest week.</p>}
       {totals.sessions > 0 && <LoadMeter load={totals.load} limit={result.recovery.safeLoadLimit} />}
       {totals.sessions > 0 && <p className="mt-3 max-w-prose">{timeNote}</p>}
       <ol className="mt-4 border-t-2 border-edge">
@@ -206,7 +258,7 @@ function Plan({ result, pins, onPins }) {
             <span className={`font-display text-2xl font-extrabold italic leading-tight ${row.duration ? '' : 'text-muted'}`}>{row.day}</span>
             <div>
               <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                <span className={row.duration ? 'text-lg font-semibold' : 'text-muted'}>{row.name}</span>
+                <span className={row.duration ? 'text-lg font-semibold' : 'text-muted'}>{row.name}{row.done && <span className="ml-2 text-sm font-semibold text-flare">{row.duration ? 'Done' : 'Skipped'}</span>}</span>
                 {row.duration > 0 && (
                   <span className="text-sm tabular-nums">{row.type}, {row.duration} min, {effort(row.intensity).toLowerCase()} (RPE {row.intensity})</span>
                 )}
@@ -217,7 +269,11 @@ function Plan({ result, pins, onPins }) {
                 </div>
               )}
               <p className="text-sm text-muted">{row.reason}</p>
-              {row.duration > 0 && <MinutesEditor row={row} pins={pins} onPins={onPins} />}
+              {(row.duration > 0 || row.done) && (
+                <DoneEditor row={row} done={done} onDone={onDone}>
+                  <MinutesEditor row={row} pins={pins} onPins={onPins} />
+                </DoneEditor>
+              )}
             </div>
           </li>
         ))}
@@ -250,10 +306,12 @@ function changedInputs(a, b, targets) {
     focus: (v) => v,
     goal: (v) => targets[v].label,
     pins: (v) => Object.entries(v).map(([day, minutes]) => `${day} ${minutes} min`).join(', ') || 'none',
+    done: (v) => Object.entries(v).map(([day, { minutes }]) => (minutes ? `${day} ${minutes} min` : `${day} skipped`)).join(', ') || 'none',
   }
+  const label = { pins: 'Your minutes', done: 'Days done' }
   const list = Object.keys(show)
     .filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]))
-    .map((key) => `${key === 'pins' ? 'Your minutes' : key[0].toUpperCase() + key.slice(1)}: ${show[key](a[key])} → ${show[key](b[key])}`)
+    .map((key) => `${label[key] ?? key[0].toUpperCase() + key.slice(1)}: ${show[key](a[key])} → ${show[key](b[key])}`)
   if (JSON.stringify(a.logs) !== JSON.stringify(b.logs)) list.push('Recent workouts edited')
   return list
 }
@@ -267,7 +325,7 @@ function Comparison({ before, after, targets }) {
       </section>
     )
   const metrics = [['Sessions', 'sessions'], ['Minutes', 'minutes'], ['Load', 'load'], ['Hard sessions', 'hardSessions'], ['Rest days', 'restDays']]
-  const text = (row) => (row.duration ? `${row.name}, ${row.duration} min` : 'Rest')
+  const text = (row) => (row.duration ? `${row.name}, ${row.duration} min` : row.done ? 'Skipped' : 'Rest')
   const days = after.plan.map((row, i) => ({ day: row.day, from: text(before.plan[i]), to: text(row) }))
   const samePlan = days.every((d) => d.from === d.to)
   const cell = 'py-2 pr-3 text-left align-top'

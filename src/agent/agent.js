@@ -1,5 +1,6 @@
 import {
   DAYS,
+  adjustRemainingWeek,
   analyzeMissedTargets,
   assessRecovery,
   generateWeeklySchedule,
@@ -129,8 +130,10 @@ export function interpretRequest(request, form) {
   return { intent, overrides }
 }
 
-export function validateInput({ logs, hours, days, fatigue, pins = {} }) {
+export function validateInput({ logs, hours, days, fatigue, pins = {}, done = {} }) {
   const errors = []
+  if (Object.values(done).some(({ minutes, effort }) => !Number.isInteger(minutes) || minutes < 0 || minutes > 300 || !Number.isInteger(effort) || effort < 1 || effort > 10))
+    errors.push('A finished day needs 0 to 300 minutes and an effort from 1 to 10.')
   if (Object.values(pins).some((n) => !Number.isInteger(n) || n < 10 || n > 300)) errors.push('Minutes for a day must be a whole number from 10 to 300.')
   if (typeof hours !== 'number' || !Number.isFinite(hours) || hours < 0 || hours > 40) errors.push('Hours this week must be a number from 0 to 40.')
   if (!Array.isArray(days) || days.some((day) => !DAYS.includes(day))) errors.push('Available days are not valid.')
@@ -155,7 +158,7 @@ export function runAgent(form, { library, targets, sports }) {
     return output
   }
   const skip = (why, ...tools) => tools.forEach((tool) => skipped.push({ tool, why }))
-  const done = (status, extra) => ({ status, input: form, log, skipped, ...extra })
+  const finish = (status, extra) => ({ status, input: form, log, skipped, ...extra })
 
   const { intent, overrides } = step(
     'interpretRequest',
@@ -171,17 +174,17 @@ export function runAgent(form, { library, targets, sports }) {
 
   if (intent === 'stop') {
     skip('No planning when pain, injury or illness is mentioned.', 'analyzeMissedTargets', 'assessRecovery', 'searchExerciseLibrary', 'generateWeeklySchedule', 'validatePlanSafety')
-    return done('stop', { overrides })
+    return finish('stop', { overrides })
   }
 
   const used = { ...form, ...overrides }
   const errors = validateInput(used)
   if (errors.length) {
     skip('Inputs need fixing first.', 'analyzeMissedTargets', 'assessRecovery', 'searchExerciseLibrary', 'generateWeeklySchedule', 'validatePlanSafety')
-    return done('invalid', { overrides, errors })
+    return finish('invalid', { overrides, errors })
   }
 
-  const { logs, hours, days, fatigue, focus, goal, pins = {} } = used
+  const { logs, hours, days, fatigue, focus, goal, pins = {}, done = {} } = used
   const target = targets[goal]
   const analysis = step(
     'analyzeMissedTargets',
@@ -192,7 +195,7 @@ export function runAgent(form, { library, targets, sports }) {
   )
   if (intent === 'analysis') {
     skip('A question about missed sessions needs analysis only.', 'assessRecovery', 'searchExerciseLibrary', 'generateWeeklySchedule', 'validatePlanSafety')
-    return done('analysis', { overrides, used, analysis })
+    return finish('analysis', { overrides, used, analysis })
   }
 
   const recovery = step(
@@ -204,7 +207,7 @@ export function runAgent(form, { library, targets, sports }) {
   )
   if (hours === 0 || !days.length) {
     skip('There is no training time to plan.', 'searchExerciseLibrary', 'generateWeeklySchedule', 'validatePlanSafety')
-    return done('no-time', { overrides, used, analysis, recovery })
+    return finish('no-time', { overrides, used, analysis, recovery })
   }
 
   const priorityType = analysis.priorityType
@@ -227,21 +230,37 @@ export function runAgent(form, { library, targets, sports }) {
     (r) => `${r.totals.sessions} sessions, ${r.totals.minutes} min, load ${r.totals.load}, ${r.totals.restDays} rest days.`,
   )
 
+  const week = Object.keys(done).length
+    ? step(
+        'adjustRemainingWeek',
+        'You marked days as done, so the days after them must fit what really happened.',
+        { done, hours, days, loadLimit: recovery.safeLoadLimit, fatigue },
+        () => adjustRemainingWeek({ plan: draft.plan, done, matches: search.matches, hours, days, loadLimit: recovery.safeLoadLimit, fatigue, skippedDay: analysis.skippedDay }),
+        (r) => `${r.doneMinutes} min done, load ${r.doneLoad}. ${r.changes.map((c) => c.title).join('; ')}.`,
+      )
+    : null
+
   const safety = step(
     'validatePlanSafety',
     'No plan is shown until every safety rule has been checked.',
-    { plan: 'draft from generateWeeklySchedule', hours, days, loadLimit: recovery.safeLoadLimit },
-    () => validatePlanSafety({ plan: draft.plan, hours, days, loadLimit: recovery.safeLoadLimit }),
+    { plan: week ? 'adjusted plan from adjustRemainingWeek' : 'draft from generateWeeklySchedule', hours, days, loadLimit: recovery.safeLoadLimit },
+    () => validatePlanSafety({ plan: week?.plan ?? draft.plan, hours, days, loadLimit: recovery.safeLoadLimit }),
     (r) => (r.repaired ? `Repaired: ${r.checks.flatMap((c) => c.repairs).join('; ')}.` : `All ${r.checks.length} rules passed. No repairs needed.`),
   )
 
-  return done('plan', {
+  return finish('plan', {
     overrides, used, analysis, recovery, safety,
     plan: safety.plan,
     totals: safety.totals,
-    timeNote: explainTime({ draft, totals: safety.totals, used, recovery }),
-    adjustments: explainAdjustments({ analysis, recovery, draft, totals: safety.totals, used, target, sport }),
+    timeNote: week ? explainWeek({ week, totals: safety.totals, recovery }) : explainTime({ draft, totals: safety.totals, used, recovery }),
+    adjustments: [...(week?.changes ?? []), ...explainAdjustments({ analysis, recovery, draft: { ...draft, plan: safety.plan }, totals: safety.totals, used, target, sport })],
   })
+}
+
+function explainWeek({ week, totals, recovery }) {
+  const start = `So far you have done ${week.doneMinutes} min with a load of ${week.doneLoad}.`
+  if (week.overLimit) return `${start} That is above your safe load of ${recovery.safeLoadLimit}, so the rest of the week is for recovery.`
+  return `${start} The whole week now comes to ${totals.minutes} min, within your safe load of ${recovery.safeLoadLimit}.`
 }
 
 function explainTime({ draft, totals, used, recovery }) {
@@ -262,10 +281,11 @@ function explainAdjustments({ analysis, recovery, draft, totals, used, target, s
   list.push({ title: `Weekly load capped at ${recovery.safeLoadLimit}`, why: recovery.explanation })
   const practice = draft.plan.filter((row) => row.type === 'Skills').length
   if (practice) list.push({ title: `${practice} ${sport.label.toLowerCase()} practice ${practice === 1 ? 'session' : 'sessions'}`, why: 'Chosen because of your sport.' })
-  if (draft.catchUpSessions) {
+  const broughtBack = draft.plan.some((row) => row.catchUp)
+  if (broughtBack && draft.catchUpSessions) {
     const rest = draft.letGo ? ` The other ${draft.letGo === 1 ? 'one is' : `${draft.letGo} are`} let go, because cramming missed work into one week raises injury risk.` : ''
     list.push({ title: `One ${priorityType.toLowerCase()} session brought back`, why: `You missed ${latestWeek.missed} last week.${rest}` })
-  } else if (latestWeek.missed) {
+  } else if (latestWeek.missed && !draft.catchUpSessions) {
     list.push({ title: 'Missed work let go', why: `You missed ${latestWeek.missed} last week, and catching up did not fit safely this week.` })
   }
   if (skippedDay && used.days.includes(skippedDay)) {

@@ -283,6 +283,109 @@ export function generateWeeklySchedule({ matches, hours, days, loadLimit, target
   return { plan, totals, limitedBy, catchUpSessions: catchUps, letGo: Math.max(0, missedLastWeek - catchUps) }
 }
 
+/** Mid-week step. Locks the days already done and changes only the days after them. */
+export function adjustRemainingWeek({ plan, done, matches, hours, days, loadLimit, fatigue, skippedDay }) {
+  const marked = DAYS.filter((day) => done[day])
+  const latestDay = marked.at(-1)
+  const last = DAYS.indexOf(latestDay)
+  const changes = []
+  const rows = plan.map((row) => {
+    if (!done[row.day]) return { ...row }
+    const { planned, minutes, effort } = done[row.day]
+    const reason = minutes ? `Done: ${minutes} of ${planned.duration} min, effort ${effort} (planned ${planned.intensity}).` : `Skipped. ${planned.duration} min was planned.`
+    return { day: row.day, name: planned.name, type: planned.type, duration: minutes, intensity: minutes ? effort : 0, load: minutes * effort, catchUp: planned.catchUp && minutes > 0, done: true, reason }
+  })
+  const open = () => rows.filter((row, i) => i > last && row.duration > 0)
+  const resize = (row, duration, intensity = row.intensity) => Object.assign(row, { duration, intensity, load: duration * intensity })
+  const overTime = () => sum(rows, (row) => row.duration) > hours * 60
+  const overLoad = () => sum(rows, (row) => row.load) > loadLimit
+  const over = () => overTime() || overLoad()
+  const names = (list) => [...new Set(list.map((row) => row.day))].join(', ')
+
+  const latest = done[latestDay]
+  const strained = latest.minutes > 0 && latest.effort >= latest.planned.intensity + 2
+  const canAdd = !strained && fatigue < 4
+
+  if (strained && open().length) {
+    for (const row of open()) {
+      resize(row, Math.max(MIN_SESSION, Math.round((row.duration * 0.8) / 5) * 5), row.intensity >= HARD_RPE ? 5 : row.intensity)
+      row.reason = `Made lighter because ${latestDay} felt harder than planned.`
+    }
+    changes.push({ title: 'Rest of the week made lighter', why: `${latestDay} was planned at effort ${latest.planned.intensity} and felt like ${latest.effort}, so your body needs more recovery.` })
+  }
+
+  // One skipped session may move to a free day. Any others are let go.
+  const skippedDays = marked.filter((day) => !done[day].minutes)
+  if (skippedDays.length) {
+    const from = skippedDays.at(-1)
+    const { planned } = done[from]
+    const isHard = (row) => row?.intensity >= HARD_RPE
+    const shortest = matches.find((m) => m.name === planned.name)?.minMinutes ?? planned.duration
+    const free = !canAdd || over() || rows.some((row) => row.catchUp) || rows.filter((row) => row.duration).length >= 6
+      ? null
+      : rows.find((row, i) => i > last && !row.duration && days.includes(row.day) && row.day !== skippedDay && !(planned.intensity >= HARD_RPE && (isHard(rows[i - 1]) || isHard(rows[i + 1]))))
+    let moved = false
+    if (free) {
+      const rest = { ...free }
+      Object.assign(free, { name: planned.name, type: planned.type, catchUp: true, reason: `Moved here because you skipped it on ${from}.` })
+      resize(free, planned.duration, planned.intensity)
+      while (over() && free.duration - 5 >= shortest) resize(free, free.duration - 5)
+      if (over()) Object.assign(free, rest)
+      else moved = true
+    }
+    changes.push(moved
+      ? { title: `${from} session moved to ${free.day}`, why: 'Only one skipped session comes back in a week, and only when it fits safely.' }
+      : { title: `${from} session let go`, why: 'There is no free day where it fits safely, so it is not squeezed into another day.' })
+  }
+
+  // Too much done already: shorten the longest remaining session until the week fits.
+  const cut = []
+  const limits = [overTime() && 'available hours', overLoad() && 'safe load'].filter(Boolean).join(' and ')
+  while (over() && open().length) {
+    const row = open().sort((a, b) => b.duration - a.duration)[0]
+    cut.push(row)
+    if (row.duration - 5 < MIN_SESSION) Object.assign(row, restDay(row.day, `Now a rest day, to respect your ${limits}.`))
+    else {
+      resize(row, row.duration - 5)
+      row.reason = `Shortened to keep the week within your ${limits}.`
+    }
+  }
+  if (cut.length) changes.push({ title: `${names(cut)} reduced`, why: `What you have done so far leaves less room in your ${limits}.` })
+
+  // Minutes lost from shortened sessions go to easy days only, at most 10 extra a day.
+  const lost = Math.floor(sum(marked.filter((day) => done[day].minutes), (day) => done[day].planned.duration - done[day].minutes) / 5) * 5
+  if (lost > 0) {
+    const easy = open().filter((row) => row.intensity <= 5)
+    const added = new Map()
+    let left = canAdd && !cut.length ? lost : 0
+    let grew = true
+    while (left > 0 && grew) {
+      grew = false
+      for (const row of easy) {
+        const extra = added.get(row) ?? 0
+        const max = matches.find((m) => m.name === row.name)?.maxMinutes ?? row.duration
+        if (left <= 0 || extra >= 10 || row.duration + 5 > max) continue
+        resize(row, row.duration + 5)
+        if (over()) resize(row, row.duration - 5)
+        else {
+          added.set(row, extra + 5)
+          left -= 5
+          grew = true
+        }
+      }
+    }
+    for (const [row, extra] of added) row.reason = `${extra} min added, to recover part of the time you lost.`
+    const back = sum([...added.values()], (n) => n)
+    changes.push(back
+      ? { title: `${back} of ${lost} lost min recovered`, why: `Spread over easy days (${names([...added.keys()])}), inside your safe load.${back < lost ? ' The rest is let go.' : ''}` }
+      : { title: `${lost} lost min let go`, why: strained || fatigue >= 4 ? 'You need recovery more than extra minutes.' : 'No easy day has safe room for more.' })
+  }
+  if (!changes.length) changes.push({ title: 'Rest of the week unchanged', why: 'What you did is close to the plan.' })
+
+  const doneRows = rows.filter((row) => row.done)
+  return { plan: rows, changes, doneMinutes: sum(doneRows, (row) => row.duration), doneLoad: sum(doneRows, (row) => row.load), overLimit: overLoad() }
+}
+
 export function planTotals(plan) {
   const training = plan.filter((row) => row.duration > 0)
   return {
@@ -299,6 +402,7 @@ export function validatePlanSafety({ plan, hours, days, loadLimit }) {
   const fixed = plan.map((row) => ({ ...row }))
   const checks = []
   const training = () => fixed.filter((row) => row.duration > 0)
+  const open = () => training().filter((row) => !row.done) // days already done cannot be changed
   const toRest = (row, reason) => Object.assign(row, restDay(row.day, reason))
   const check = (rule, limit, repair) => {
     const repairs = repair()
@@ -308,7 +412,8 @@ export function validatePlanSafety({ plan, hours, days, loadLimit }) {
   const trim = (over, why) => {
     const touched = new Set()
     while (over()) {
-      const row = training().sort((a, b) => b.duration - a.duration)[0]
+      const row = open().sort((a, b) => b.duration - a.duration)[0]
+      if (!row) return [`Already above ${why} from training done, so nothing more is planned`]
       touched.add(row.day)
       if (row.duration - 5 < MIN_SESSION) toRest(row, `Removed to stay within ${why}.`)
       else {
@@ -320,20 +425,21 @@ export function validatePlanSafety({ plan, hours, days, loadLimit }) {
   }
 
   check('Available days only', days.join(', ') || 'none', () =>
-    training().filter((row) => !days.includes(row.day)).map((row) => {
+    open().filter((row) => !days.includes(row.day)).map((row) => {
       toRest(row, 'You are not available, so this is a rest day.')
       return `Cleared ${row.day}`
     }))
 
   check('Missed work is not crammed in', 'one catch-up session at most', () =>
-    training().filter((row) => row.catchUp).slice(1).map((row) => {
+    open().filter((row) => row.catchUp).slice(training().some((row) => row.done && row.catchUp) ? 0 : 1).map((row) => {
       toRest(row, 'Extra catch-up work removed.')
       return `Removed the extra catch-up on ${row.day}`
     }))
 
   check('At least one rest day', '1 or more', () => {
     if (training().length < 7) return []
-    const row = training().sort((a, b) => a.load - b.load)[0]
+    const row = open().sort((a, b) => a.load - b.load)[0]
+    if (!row) return ['You trained all seven days, so rest as soon as you can']
     toRest(row, 'Turned into the weekly rest day.')
     return [`Made ${row.day} a rest day`]
   })
@@ -341,7 +447,7 @@ export function validatePlanSafety({ plan, hours, days, loadLimit }) {
   check('No hard sessions on consecutive days', `hard = RPE ${HARD_RPE}+`, () => {
     const repairs = []
     for (let i = 1; i < fixed.length; i++)
-      if (fixed[i].intensity >= HARD_RPE && fixed[i - 1].intensity >= HARD_RPE) {
+      if (!fixed[i].done && fixed[i].intensity >= HARD_RPE && fixed[i - 1].intensity >= HARD_RPE) {
         const row = fixed[i]
         Object.assign(row, { intensity: 5, load: row.duration * 5, reason: `Eased to RPE 5 because ${fixed[i - 1].day} is hard.` })
         repairs.push(`Eased ${row.day} to RPE 5`)

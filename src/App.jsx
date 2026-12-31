@@ -9,11 +9,11 @@ import sports from './data/sports.json'
 import targets from './data/targets.json'
 
 const startForms = Object.fromEntries(
-  samples.map(({ id, defaults, logs }) => [id, { ...defaults, hours: String(defaults.hours), logs, pins: {} }]),
+  samples.map(({ id, defaults, logs }) => [id, { ...defaults, hours: String(defaults.hours), logs, pins: {}, done: {} }]),
 )
 
 // A new player starts with no workouts and these editable settings.
-const NEW_PLAYER = { hours: '4', days: ['Mon', 'Wed', 'Fri', 'Sat'], fatigue: 2, logs: [], pins: {} }
+const NEW_PLAYER = { hours: '4', days: ['Mon', 'Wed', 'Fri', 'Sat'], fatigue: 2, logs: [], pins: {}, done: {} }
 
 export default function App() {
   const [profiles, setProfiles] = useState([])
@@ -99,7 +99,7 @@ export default function App() {
           <WorkoutEditor key={athleteId} logs={form.logs} onChange={(logs) => update({ logs })} />
         </div>
         <div ref={results} className="scroll-mt-4">
-          {view.result && <Results result={view.result} before={view.before} targets={targets} pins={form.pins} onPins={(pins) => update({ pins })} />}
+          {view.result && <Results result={view.result} before={view.before} targets={targets} pins={form.pins} onPins={(pins) => update({ pins })} done={form.done} onDone={(done) => update({ done })} />}
         </div>
       </main>
 

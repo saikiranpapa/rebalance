@@ -210,3 +210,85 @@ test('every input combination stays safe without repairs', () => {
               assert.ok(result.totals.sessions > 0, JSON.stringify({ goal, focus, days, hours, fatigue }))
             }
 })
+
+const mark = (result, day, minutes, effort) => {
+  const { name, type, duration, intensity, catchUp } = result.plan.find((row) => row.day === day)
+  return { [day]: { minutes, effort: effort ?? intensity, planned: { name, type, duration, intensity, catchUp } } }
+}
+
+test('marking a day as done changes only the days after it', () => {
+  const base = run()
+  const rowsBefore = (result, day) => result.plan.slice(0, DAYS.indexOf(day)).map((row) => [row.name, row.duration])
+
+  const same = run({ done: mark(base, 'Tue', 40) })
+  assert.deepEqual(same.plan.map((row) => row.duration), base.plan.map((row) => row.duration))
+
+  const short = run({ done: mark(base, 'Tue', 25) })
+  assertSafe(short)
+  assert.deepEqual(rowsBefore(short, 'Tue'), rowsBefore(base, 'Tue'))
+  assert.equal(short.plan[1].duration, 25)
+  const added = short.totals.minutes - (base.totals.minutes - 15)
+  assert.ok(added > 0 && added <= 15, `added ${added}`)
+  short.plan.slice(2).forEach((row, i) => {
+    const extra = row.duration - base.plan[i + 2].duration
+    assert.ok(extra <= 10)
+    if (extra > 0) assert.ok(row.intensity <= 5, 'extra minutes only on easy days')
+  })
+
+  const hard = run({ done: mark(base, 'Tue', 40, 8) })
+  assert.ok(hard.totals.load <= hard.recovery.safeLoadLimit) // Tuesday itself really was hard, so only the later days must change
+  hard.plan.slice(2).forEach((row, i) => row.duration && assert.ok(row.load < base.plan[i + 2].load))
+
+  const more = run({ done: mark(base, 'Tue', 90) })
+  assertSafe(more)
+  assert.ok(more.totals.load <= more.recovery.safeLoadLimit)
+
+  const skipped = run({ done: mark(base, 'Tue', 0) })
+  assertSafe(skipped)
+  assert.ok(skipped.totals.minutes <= base.totals.minutes - 40, 'a skipped day is not crammed in')
+
+  const huge = run({ done: mark(base, 'Mon', 300, 9) })
+  assert.ok(huge.plan.slice(1).every((row) => row.duration === 0))
+  assert.match(huge.timeNote, /above your safe load/)
+  assert.equal(run({ done: mark(base, 'Mon', -5) }).status, 'invalid')
+})
+
+test('random marked weeks keep every rule for the days that are left', () => {
+  let seed = 7
+  const pick = (list) => list[(seed = (seed * 48271) % 2147483647) % list.length]
+  let movedSessions = 0
+  for (let i = 0; i < 6000; i++) {
+    const athlete = pick(athletes)
+    const changes = { fatigue: pick([1, 2, 3, 4, 5]), hours: pick([1, 2, 4, 6, 9]), days: pick([DAYS, ['Mon', 'Wed', 'Fri', 'Sat'], ['Mon', 'Tue', 'Thu', 'Sat', 'Sun'], ['Tue', 'Wed', 'Thu']]), goal: pick(Object.keys(data.targets)), focus: pick(['cardio', 'lower', 'upper', 'core', 'full']) }
+    let done = {}
+    let result = run(changes, athlete)
+    // Mark the week day by day, as an athlete would, sometimes changing fatigue on the way.
+    for (const day of DAYS) {
+      if (!result.plan.find((row) => row.day === day).duration || pick([1, 2, 3, 4]) === 1) continue
+      const { duration, intensity } = result.plan.find((row) => row.day === day)
+      done = { ...done, ...mark(result, day, pick([0, 5, Math.round(duration / 2), duration, duration + 30]), pick([intensity, intensity, Math.min(10, intensity + 2)])) }
+      if (pick([1, 2, 3, 4, 5]) === 1) changes.fatigue = pick([1, 3, 5])
+      result = run({ ...changes, done }, athlete)
+      const { plan, used, recovery } = result
+      const last = DAYS.indexOf(day)
+      const total = (key, rows = plan) => rows.reduce((sum, row) => sum + row[key], 0)
+      const left = plan.slice(last + 1).filter((row) => row.duration)
+      const at = JSON.stringify({ i, day, changes })
+      if (left.length) {
+        assert.ok(total('load') <= recovery.safeLoadLimit, `load ${at}`)
+        assert.ok(total('duration') <= used.hours * 60, `hours ${at}`)
+      }
+      for (const row of left) {
+        assert.ok(used.days.includes(row.day), `day ${at}`)
+        const before = plan[DAYS.indexOf(row.day) - 1]
+        assert.ok(!(row.intensity >= HARD_RPE && before.intensity >= HARD_RPE), `hard ${at}`)
+        assert.ok(row.duration >= 5 && row.load === row.duration * row.intensity, `row ${at}`)
+      }
+      assert.ok(left.filter((row) => row.catchUp).length + plan.slice(0, last + 1).filter((row) => row.catchUp).length <= 1 || !left.some((row) => row.catchUp), `cram ${at}`)
+      assert.ok(plan.filter((row) => row.duration).length <= 6 || !left.length, `rest ${at}`)
+      assert.equal(plan[last].duration, done[day].minutes, `locked ${at}`)
+      if (left.some((row) => row.reason.startsWith('Moved here'))) movedSessions++
+    }
+  }
+  assert.ok(movedSessions > 0, 'some skipped sessions should move')
+})
