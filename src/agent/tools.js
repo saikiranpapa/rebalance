@@ -147,17 +147,36 @@ function pickHardDays(days, count) {
 }
 
 // Gives a day the minutes the athlete asked for, or the most that fits safely.
-function applyPin(slot, wanted, { matches, slots, fits }) {
-  const original = { ...slot }
+function applyPin(slot, wanted, { matches, slots, fits, pins }) {
   const covers = (m) => wanted >= m.minMinutes && wanted <= m.maxMinutes
+  // Trading with another easier day keeps the week's sessions and hard days as they are.
+  const partners = slot.hard ? [] : slots.filter((s) => s !== slot && !s.hard && !pins[DAYS[s.index]])
+  const trade = (partner) => {
+    const { session, catchUp } = slot
+    Object.assign(slot, { session: partner.session, catchUp: partner.catchUp })
+    Object.assign(partner, { session, catchUp, duration: session.minMinutes })
+  }
+  const longest = (a, b) => b.maxMinutes - a.maxMinutes
+  const original = { ...slot }
   if (!covers(slot.session)) {
     // Another session may suit that length better. Swaps are never hard sessions.
     const lastFocus = isFocusWork(slot.session) && !slots.some((s) => s !== slot && isFocusWork(s.session))
     const rank = (m) =>
       m.score + (lastFocus && isFocusWork(m) ? 10 : 0) - (m.intensity <= 3 ? 3 : 0) - Math.abs(m.intensity - slot.session.intensity) / 2
     const free = matches.filter((m) => m.intensity < HARD_RPE && !slots.some((s) => s.session === m))
+    const use = (m) => Object.assign(slot, { session: m, hard: false, catchUp: slot.catchUp && m.type === slot.session.type })
     const swap = free.filter(covers).sort((a, b) => rank(b) - rank(a))[0]
-    if (swap) Object.assign(slot, { session: swap, hard: false, catchUp: slot.catchUp && swap.type === slot.session.type })
+    const partner = partners.filter((s) => covers(s.session)).sort((a, b) => rank(b.session) - rank(a.session))[0]
+    if (swap) use(swap)
+    else if (partner) trade(partner)
+    else if (wanted > slot.session.maxMinutes) {
+      // Nothing is that long, so take the longest session there is.
+      const longer = (m) => m.maxMinutes > slot.session.maxMinutes && (!lastFocus || isFocusWork(m))
+      const bestFree = free.filter(longer).sort(longest)[0]
+      const bestPartner = partners.filter((s) => s.session.maxMinutes > slot.session.maxMinutes).sort((a, b) => longest(a.session, b.session))[0]
+      if (bestPartner && bestPartner.session.maxMinutes >= (bestFree?.maxMinutes ?? 0)) trade(bestPartner)
+      else if (bestFree) use(bestFree)
+    }
   }
   const { minMinutes, maxMinutes } = slot.session
   slot.duration = Math.min(maxMinutes, Math.max(minMinutes, wanted))
@@ -214,7 +233,7 @@ export function generateWeeklySchedule({ matches, hours, days, loadLimit, target
   if (chosen) {
     for (const slot of chosen.slots) {
       const wanted = pins[DAYS[slot.index]]
-      if (wanted) applyPin(slot, wanted, { matches, ...chosen })
+      if (wanted) applyPin(slot, wanted, { matches, pins, ...chosen })
     }
     // Add five minutes at a time, evenly, until a cap stops every session.
     let grew = true

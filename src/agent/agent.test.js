@@ -145,6 +145,19 @@ test('the plan says why it leaves time unused', () => {
   assert.match(run({}, athletes[1]).timeNote, /weekly amount for your goal at fatigue 4/)
 })
 
+test('asking for more than any session allows gives the longest one', () => {
+  for (const day of ['Mon', 'Tue', 'Thu', 'Sat', 'Sun']) {
+    const result = run({ pins: { [day]: 120 } })
+    assertSafe(result)
+    const row = result.plan.find((entry) => entry.day === day)
+    assert.equal(row.name, day === 'Mon' ? row.name : 'Long run')
+    assert.ok(row.duration >= (day === 'Mon' ? 60 : 90), `${day} got ${row.duration}`)
+  }
+  const two = run({ days: ['Tue', 'Wed'], pins: { Tue: 120, Wed: 30 } })
+  assertSafe(two)
+  assert.deepEqual(two.plan.slice(1, 3).map((row) => row.duration), [100, 30])
+})
+
 test('invalid inputs are rejected', () => {
   for (const changes of [{ hours: null }, { hours: -1 }, { hours: 99 }, { fatigue: 9 }, { logs: [{ ...athletes[0].logs[0], plannedMin: NaN }] }])
     assert.equal(run(changes).status, 'invalid')
