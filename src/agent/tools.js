@@ -125,13 +125,14 @@ export function searchExerciseLibrary({ library, sport = null, sportSessions = [
 }
 
 // Best k days: spread out, avoiding the day the athlete usually skips.
-function pickDays(available, k, skippedDay) {
+function pickDays(available, k, skippedDay, pins) {
   const indexes = available.map((day) => DAYS.indexOf(day)).sort((a, b) => a - b)
   let best = { score: -Infinity, days: [] }
   for (let mask = 1; mask < 1 << indexes.length; mask++) {
     const days = indexes.filter((_, i) => mask & (1 << i))
     if (days.length !== k) continue
     let score = days.includes(DAYS.indexOf(skippedDay)) ? -4 : 0
+    score += days.filter((day) => pins[DAYS[day]]).length * 50 // days with chosen minutes come first
     for (let i = 1; i < days.length; i++) score -= 7 / (days[i] - days[i - 1])
     if (score > best.score) best = { score, days }
   }
@@ -194,7 +195,7 @@ export function generateWeeklySchedule({ matches, hours, days, loadLimit, target
   let chosen = null
 
   for (let k = maxSessions; k >= 1 && !chosen; k--) {
-    const dayIndexes = pickDays(days, k, skippedDay)
+    const dayIndexes = pickDays(days, k, skippedDay, pins)
     const wantHard = fatigue >= 4 ? 0 : Math.min(target.hardSessions, Math.floor(k / 2))
     for (let h = wantHard; h >= 0 && !chosen; h--) {
       const hardDays = pickHardDays(dayIndexes, h)

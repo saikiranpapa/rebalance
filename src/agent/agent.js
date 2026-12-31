@@ -9,7 +9,7 @@ import {
 
 const JOINT = '(knee|ankle|hip|back|shoulder|wrist|elbow|neck|foot|shin|hamstring|calf|groin)'
 const PAIN = new RegExp(
-  `\\b(pain(s|ful)?|hurt\\w*|injur\\w*|sprain\\w*|strain(ed)?|torn|tore|fractur\\w*|swollen|swelling|dizzy|faint\\w*|aching|aches?|concussion|(broke|broken) my|chest tightness|tight chest|pulled (a|my) \\w+|(twisted|rolled) my|sore ${JOINT}|${JOINT} (is|are|feels) (\\w+ )?sore)\\b`,
+  `\\b(pain(s|ful)?|hurt\\w*|injur\\w*|sprain\\w*|strain(ed)?|torn|tore|fractur\\w*|swollen|swelling|dizzy|faint\\w*|aching|aches?|cramp\\w*|sick|ill|fever|flu|vomit\\w*|unwell|not (feeling )?well|concussion|(broke|broken) my|chest tightness|tight chest|pulled (a|my) \\w+|(twisted|rolled) my|sore ${JOINT}|${JOINT} (is|are|feels) (\\w+ )?sore)\\b`,
 )
 const NO_PAIN = /\b(no|not|without|zero|never) (any |more )?(pain|injur|hurt)\w*( or (pain|injur)\w*)?|\b(pain|injury)[- ]free\b/g
 const DAY = '(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)s?'
@@ -23,7 +23,7 @@ function readDays(text, formDays) {
   let count = null
   const clauses = text.split(new RegExp(`[.;!?\\n]|\\bbut\\b|\\bso\\b|\\band (?=i\\b|can|only)|,(?!\\s*(?:and |or )?${DAY}\\b)`))
   for (const raw of clauses) {
-    if (/\b(missed|skipped|missing|skipping|last|yesterday)\b/.test(raw)) continue // about the past
+    if (/\b(missed|skipped|missing|skipping|last|yesterday|(today|tomorrow) is)\b/.test(raw)) continue // not about availability
     const clause = raw
       .replace(new RegExp(`\\b(${DAY})\\s*(?:-|to|through)\\s*(${DAY})\\b`, 'g'), (_, a, b) => {
         const [from, to] = [DAYS.indexOf(toDay(a)), DAYS.indexOf(toDay(b))]
@@ -36,7 +36,7 @@ function readDays(text, formDays) {
     if (number) count = Number(number[1])
     // Days before the negative word are available, days after it are not.
     const found = [...clause.matchAll(new RegExp(`\\b${DAY}\\b`, 'g'))]
-    const negative = clause.match(/\b(can't|cannot|cant|can not|not|no|except|busy|unavailable|off|without|rest|away|avoid)\b/)
+    const negative = clause.match(/\b(can't|cannot|cant|can not|don't|dont|won't|wont|not|no|except|busy|unavailable|off|without|rest|away|avoid)\b/)
     for (const match of found) {
       const day = toDay(match[0])
       const bothSides = negative && /busy|unavailable|off|away|can't|cannot|cant|can not/.test(negative[0])
@@ -52,6 +52,7 @@ function readDays(text, formDays) {
 }
 
 function readHours(text, dayCount) {
+  if (/\bno time\b|\b(can't|cannot|cant) train (this week|at all)\b|^i (can't|cannot|cant) train\W*$/.test(text)) return 0
   const usable = text.replace(/\b(slept|sleep|sleeping|missed|lost|skipped)\b[^.,;!?]*/g, ' ')
   const half = /\bhalf an hour\b/.test(usable)
   const clean = usable.replace(/\bhalf an hour\b/g, '30 min').replace(/\ban hour\b/g, '1 hour').replace(/(\d+) and a half hours?/g, '$1.5 hours')
@@ -59,7 +60,7 @@ function readHours(text, dayCount) {
   const minutes = clean.match(/(\d+)[\s-]*(?:minutes?|mins?)\b/)
   if (!hours && !minutes && !half) return null
   const total = Number(hours?.[1] ?? 0) + Number(minutes?.[1] ?? 0) / 60
-  const perDay = /\b(hours?|hrs?|h|minutes?|mins?) (per|a|each|every) ?day\b|\bdaily\b/.test(clean)
+  const perDay = /\b(hours?|hrs?|h|minutes?|mins?) (per|a|each|every) ?day\b|\b(hours?|hrs?|minutes?|mins?) each\b|\bdaily\b/.test(clean)
   return Math.round(total * (perDay ? dayCount : 1) * 100) / 100
 }
 
@@ -69,8 +70,31 @@ function readFatigue(text) {
   if (/\b(not|isn't|never) (\w+ )?(tired|exhausted|fatigued)\b|\bfeeling (great|good)\b/.test(text)) return 2
   if (/\b(fresh|well rested|energi[sz]ed)\b/.test(text)) return 1
   if (/\b(exhausted|burn(t|ed) out|wrecked|drained|shattered|(very|so|really|extremely) (tired|fatigued)|no energy)\b/.test(text)) return 5
-  if (/\b(tired|fatigued|worn out|sleepy)\b/.test(text)) return 4
+  if (/\b(tired|fatigued|worn out|sleepy|(am|i'm|im|feeling|very) tried)\b/.test(text)) return 4
   return null
+}
+
+const LENGTH = '(?:\\d+(?:\\.\\d+)?[\\s-]*(?:hours?|hrs?|h|minutes?|mins?)|half an hour|an hour)'
+const toMinutes = (words) => {
+  if (words === 'half an hour') return 30
+  if (words === 'an hour') return 60
+  return Math.round(parseFloat(words) * (/m/.test(words) ? 1 : 60))
+}
+
+// "2 hours on Tuesday" or "Sunday for 3 hours" sets that day. "I only have 2 hours on Tuesday" is about free time.
+function readDayMinutes(text) {
+  const pins = {}
+  if (/\b(only|have|max|free|available|missed|skipped|slept|each|every|per|daily)\b/.test(text)) return { pins, rest: text }
+  const rest = text
+    .replace(new RegExp(`\\b(${LENGTH}) (?:on |of \\w+ on )(${DAY})\\b`, 'g'), (_, length, day) => {
+      pins[toDay(day)] = toMinutes(length)
+      return ' '
+    })
+    .replace(new RegExp(`\\b(${DAY}) (?:for )?(${LENGTH})\\b`, 'g'), (_, day, length) => {
+      pins[toDay(day)] = toMinutes(length)
+      return ' '
+    })
+  return { pins, rest }
 }
 
 /** Turns free text into an intent plus any overrides for hours, days and fatigue. */
@@ -84,16 +108,24 @@ export function interpretRequest(request, form) {
   if (PAIN.test(text.replace(NO_PAIN, ' '))) return { intent: 'stop', overrides: {} }
 
   const overrides = {}
-  const days = readDays(text, form.days)
+  const { pins, rest } = readDayMinutes(text)
+  const pinnedDays = Object.keys(pins)
+  let days = readDays(rest, form.days)
+  if (pinnedDays.length) {
+    overrides.pins = { ...pins, ...form.pins } // a value set with the button wins
+    days = DAYS.filter((day) => (days ?? form.days).includes(day) || pinnedDays.includes(day))
+  }
   if (days) overrides.days = days
-  const hours = readHours(text, (days ?? form.days).length)
+  const hours = readHours(rest, (days ?? form.days).length)
   if (hours !== null) overrides.hours = hours
+  const pinnedHours = Object.values(pins).reduce((sum, n) => sum + n, 0) / 60
+  if (pinnedDays.length && pinnedHours > (hours ?? form.hours)) overrides.hours = Math.round(pinnedHours * 100) / 100
   const fatigue = readFatigue(text)
   if (fatigue !== null) overrides.fatigue = fatigue
 
   const wantsPlan = /\b(plan|schedule|rebalance|build|adjust|fix|give me|make|create)\b/.test(text)
   let intent = 'plan'
-  if (!wantsPlan && /\bwhy\b|\banaly[sz]e\b|\bpattern\b|\bwhat (did|have) i (miss|skip)|\bhow (am|did|have) i\b/.test(text)) intent = 'analysis'
+  if (!wantsPlan && /\bwhy\b|\banaly[sz]e\b|\bpattern\b|\bwhat (did|have) i (miss|skip)|\b(which|what) day\b.*\b(miss|skip)|\bhow (am|did|have) i\b/.test(text)) intent = 'analysis'
   return { intent, overrides }
 }
 
@@ -127,18 +159,18 @@ export function runAgent(form, { library, targets, sports }) {
 
   const { intent, overrides } = step(
     'interpretRequest',
-    'Every run starts by working out what you want and checking for pain or injury.',
+    'Every run starts by working out what you want and checking for pain, injury or illness.',
     { request: form.request || '(empty)', hours: form.hours, days: form.days, fatigue: form.fatigue },
     () => interpretRequest(form.request, form),
     (r) => {
-      if (r.intent === 'stop') return 'Pain or injury mentioned. Planning stopped.'
-      const changes = Object.entries(r.overrides).map(([key, value]) => `${key} = ${Array.isArray(value) ? value.join(', ') || 'none' : value}`)
+      if (r.intent === 'stop') return 'Pain, injury or illness mentioned. Planning stopped.'
+      const changes = Object.entries(r.overrides).map(([key, value]) => `${key === 'pins' ? 'minutes' : key} = ${Array.isArray(value) ? value.join(', ') || 'none' : key === 'pins' ? Object.entries(value).map(([day, n]) => `${day} ${n}`).join(', ') : value}`)
       return `Task: ${r.intent === 'analysis' ? 'explain missed sessions' : 'build a weekly plan'}. ${changes.length ? `Your text sets ${changes.join('; ')}.` : 'Using the form values.'}`
     },
   )
 
   if (intent === 'stop') {
-    skip('No planning when pain or injury is mentioned.', 'analyzeMissedTargets', 'assessRecovery', 'searchExerciseLibrary', 'generateWeeklySchedule', 'validatePlanSafety')
+    skip('No planning when pain, injury or illness is mentioned.', 'analyzeMissedTargets', 'assessRecovery', 'searchExerciseLibrary', 'generateWeeklySchedule', 'validatePlanSafety')
     return done('stop', { overrides })
   }
 

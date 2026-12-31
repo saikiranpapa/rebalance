@@ -158,6 +158,29 @@ test('asking for more than any session allows gives the longest one', () => {
   assert.deepEqual(two.plan.slice(1, 3).map((row) => row.duration), [100, 30])
 })
 
+test('typed requests that used to be misread', () => {
+  const start = { hours: 5, days: ['Mon', 'Tue', 'Thu', 'Sat', 'Sun'], fatigue: 1 }
+  const read = (text) => interpretRequest(text, start)
+  for (const text of ['I have fever', 'I am sick', 'I am not feeling well', 'cramps in my calf']) assert.equal(read(text).intent, 'stop', text)
+  assert.deepEqual(read("don't plan Monday").overrides.days, ['Tue', 'Thu', 'Sat', 'Sun'])
+  assert.deepEqual(read('Tomorrow is Monday, plan my week').overrides, {})
+  assert.equal(read('Mon Wed Fri 45 mins each').overrides.hours, 2.25)
+  assert.equal(read('no time this week').overrides.hours, 0)
+  assert.equal(read('i am tried').overrides.fatigue, 4)
+  assert.equal(read('Which day do I skip most?').intent, 'analysis')
+  assert.deepEqual(read('I want to train for 2 hours on Tuesday and 30 mins on Wednesday').overrides, {
+    pins: { Tue: 120, Wed: 30 },
+    days: ['Mon', 'Tue', 'Wed', 'Thu', 'Sat', 'Sun'],
+  })
+  const day = (result, name) => result.plan.find((row) => row.day === name).duration
+  const typed = run({ request: 'I want to train for 2 hours on Tuesday and 30 mins on Wednesday' })
+  assertSafe(typed)
+  assert.deepEqual([day(typed, 'Tue'), day(typed, 'Wed')], [100, 30])
+  assert.equal(day(run({ request: 'I want to train on Sunday for 3 hours' }), 'Sun'), 100)
+  // A day with chosen minutes is never turned into a rest day while others are kept.
+  for (const name of DAYS) assert.ok(day(run({ days: DAYS, pins: { [name]: 30 } }), name) > 0, name)
+})
+
 test('invalid inputs are rejected', () => {
   for (const changes of [{ hours: null }, { hours: -1 }, { hours: 99 }, { fatigue: 9 }, { logs: [{ ...athletes[0].logs[0], plannedMin: NaN }] }])
     assert.equal(run(changes).status, 'invalid')

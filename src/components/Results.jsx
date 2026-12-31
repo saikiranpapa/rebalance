@@ -11,7 +11,7 @@ export default function Results({ result, before, targets, pins, onPins }) {
     <div className="space-y-12">
       {status === 'stop' && (
         <Notice title="Stop training for now">
-          You mentioned pain or an injury, so no plan was made. Stop the activity that hurts and see a doctor or physiotherapist
+          You mentioned pain, an injury or feeling ill, so no plan was made. Rest, and see a doctor or physiotherapist
           before you train again. If you have chest pain, fainting or trouble breathing, get emergency help now.
         </Notice>
       )}
