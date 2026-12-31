@@ -75,7 +75,7 @@ export default function App() {
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6">
       <header className="border-b-4 border-flare py-6">
-        <h1 className="font-display text-5xl font-extrabold italic leading-none sm:text-6xl">SecondWind</h1>
+        <h1 className="font-display text-5xl font-extrabold italic leading-none sm:text-6xl">ReBalance</h1>
         <p className="mt-2 text-muted">Missed sessions? Get a training week that is safe and fits your time.</p>
       </header>
 
