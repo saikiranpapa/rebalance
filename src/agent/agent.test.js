@@ -97,6 +97,26 @@ test('every athlete gets a real workout for the chosen focus area', () => {
           }
 })
 
+test('chosen minutes are kept when safe and lowered when not', () => {
+  const day = (result, name) => result.plan.find((row) => row.day === name)
+  assert.equal(day(run({ pins: { Thu: 50 } }), 'Thu').duration, 50)
+  assert.equal(day(run({ pins: { Sun: 90 } }), 'Sun').duration, 90)
+  const long = day(run({ pins: { Sun: 180 } }), 'Sun')
+  assert.ok(long.duration < 180 && long.duration > 60)
+  assert.equal(run({ pins: { Sun: 5 } }).status, 'invalid')
+  for (const athlete of athletes)
+    for (const goal of Object.keys(data.targets))
+      for (const focus of ['cardio', 'lower', 'upper', 'core', 'full'])
+        for (const fatigue of [1, 3, 5])
+          for (const hours of [0.5, 2, 6])
+            for (const minutes of [10, 50, 90, 180, 300])
+              for (const pins of [{ Mon: minutes }, { Sat: minutes }, { Mon: minutes, Wed: minutes, Sat: minutes }]) {
+                const result = run({ goal, focus, fatigue, hours, pins }, athlete)
+                assertSafe(result)
+                assert.equal(result.safety.repaired, false)
+              }
+})
+
 test('invalid inputs are rejected', () => {
   for (const changes of [{ hours: null }, { hours: -1 }, { hours: 99 }, { fatigue: 9 }, { logs: [{ ...athletes[0].logs[0], plannedMin: NaN }] }])
     assert.equal(run(changes).status, 'invalid')

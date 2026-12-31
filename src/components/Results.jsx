@@ -1,10 +1,11 @@
+import { useState } from 'react'
 import { HARD_RPE } from '../agent/tools.js'
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 const effort = (rpe) => (rpe >= HARD_RPE ? 'Hard' : rpe >= 5 ? 'Moderate' : 'Easy')
 const fill = (rpe) => (rpe >= HARD_RPE ? 'bg-flare' : rpe >= 5 ? 'bg-flare/60' : 'bg-flare/30')
 
-export default function Results({ result, before, targets }) {
+export default function Results({ result, before, targets, pins, onPins }) {
   const { status, analysis, recovery, plan, adjustments, errors } = result
   return (
     <div className="space-y-12">
@@ -28,7 +29,7 @@ export default function Results({ result, before, targets }) {
       {status === 'analysis' && (
         <p className="text-muted">You asked a question, so only the analysis ran. Clear the request to get a plan.</p>
       )}
-      {plan && <Plan result={result} />}
+      {plan && <Plan result={result} pins={pins} onPins={onPins} />}
       {plan && <Comparison before={before} after={result} targets={targets} />}
       <ActionLog log={result.log} skipped={result.skipped} />
     </div>
@@ -102,7 +103,44 @@ function Findings({ analysis, recovery, adjustments }) {
   )
 }
 
-function Plan({ result }) {
+function MinutesEditor({ row, pins, onPins }) {
+  const [draft, setDraft] = useState(null) // null when closed
+  const [error, setError] = useState('')
+  const pinned = pins[row.day] !== undefined
+
+  function save(event) {
+    event.preventDefault()
+    const minutes = Number(draft)
+    if (!Number.isInteger(minutes) || minutes < 10 || minutes > 300) return setError('Enter whole minutes from 10 to 300.')
+    onPins({ ...pins, [row.day]: minutes })
+    setDraft(null)
+    setError('')
+  }
+  function reset() {
+    const { [row.day]: _, ...rest } = pins
+    onPins(rest)
+  }
+
+  if (draft === null)
+    return (
+      <div className="-ml-2">
+        <button type="button" className="link" aria-label={`Change minutes for ${row.day}`} onClick={() => setDraft(String(row.duration))}>Change minutes</button>
+        {pinned && <button type="button" className="link" aria-label={`Undo your change for ${row.day}`} onClick={reset}>Undo my change</button>}
+      </div>
+    )
+  return (
+    <form noValidate onSubmit={save} className="mt-2">
+      <div className="flex items-center gap-2">
+        <input autoFocus className="field max-w-24" type="number" inputMode="numeric" min="10" max="300" step="5" aria-label={`Minutes for ${row.day}`} value={draft} onChange={(event) => setDraft(event.target.value)} />
+        <button type="submit" className="chip chip-on">Set minutes</button>
+        <button type="button" className="link" onClick={() => { setDraft(null); setError('') }}>Cancel</button>
+      </div>
+      {error && <p role="alert" className="mt-1 text-sm text-flare">{error}</p>}
+    </form>
+  )
+}
+
+function Plan({ result, pins, onPins }) {
   const { plan, totals, safety } = result
   const longest = Math.max(60, ...plan.map((row) => row.duration))
   return (
@@ -129,6 +167,7 @@ function Plan({ result }) {
                 </div>
               )}
               <p className="text-sm text-muted">{row.reason}</p>
+              {row.duration > 0 && <MinutesEditor row={row} pins={pins} onPins={onPins} />}
             </div>
           </li>
         ))}
@@ -160,10 +199,11 @@ function changedInputs(a, b, targets) {
     fatigue: (v) => v,
     focus: (v) => v,
     goal: (v) => targets[v].label,
+    pins: (v) => Object.entries(v).map(([day, minutes]) => `${day} ${minutes} min`).join(', ') || 'none',
   }
   const list = Object.keys(show)
     .filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]))
-    .map((key) => `${key[0].toUpperCase() + key.slice(1)}: ${show[key](a[key])} → ${show[key](b[key])}`)
+    .map((key) => `${key === 'pins' ? 'Your minutes' : key[0].toUpperCase() + key.slice(1)}: ${show[key](a[key])} → ${show[key](b[key])}`)
   if (JSON.stringify(a.logs) !== JSON.stringify(b.logs)) list.push('Recent workouts edited')
   return list
 }

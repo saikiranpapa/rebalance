@@ -144,10 +144,30 @@ function pickHardDays(days, count) {
   return hard
 }
 
+// Gives a day the minutes the athlete asked for, or the most that fits safely.
+function applyPin(slot, wanted, { matches, slots, fits }) {
+  const original = { ...slot }
+  const covers = (m) => wanted >= m.minMinutes && wanted <= m.maxMinutes
+  if (!covers(slot.session)) {
+    // Another session may suit that length better. Swaps are never hard sessions.
+    const lastFocus = isFocusWork(slot.session) && !slots.some((s) => s !== slot && isFocusWork(s.session))
+    const rank = (m) =>
+      m.score + (lastFocus && isFocusWork(m) ? 10 : 0) - (m.intensity <= 3 ? 3 : 0) - Math.abs(m.intensity - slot.session.intensity) / 2
+    const free = matches.filter((m) => m.intensity < HARD_RPE && !slots.some((s) => s.session === m))
+    const swap = free.filter(covers).sort((a, b) => rank(b) - rank(a))[0]
+    if (swap) Object.assign(slot, { session: swap, hard: false, catchUp: slot.catchUp && swap.type === slot.session.type })
+  }
+  const { minMinutes, maxMinutes } = slot.session
+  slot.duration = Math.min(maxMinutes, Math.max(minMinutes, wanted))
+  while (!fits(slots) && slot.duration > minMinutes) slot.duration = Math.max(minMinutes, slot.duration - 5)
+  if (!fits(slots)) Object.assign(slot, original)
+  slot.wanted = wanted
+}
+
 const restDay = (day, reason) => ({ day, name: 'Rest', type: 'Rest', duration: 0, intensity: 0, load: 0, catchUp: false, reason })
 
 /** 4. Builds seven days: the most sessions that fit, then fills minutes up to the caps. */
-export function generateWeeklySchedule({ matches, hours, days, loadLimit, target, goalLabel, fatigue, priorityType, skippedDay, missedLastWeek }) {
+export function generateWeeklySchedule({ matches, hours, days, loadLimit, target, goalLabel, fatigue, priorityType, skippedDay, missedLastWeek, pins = {} }) {
   const minuteCap = Math.min(Math.floor(hours * 60), target.minutes * Math.min(1, FATIGUE_FACTOR[fatigue]))
   const maxSessions = Math.min(days.length, 6, fatigue >= 4 ? 4 : 6, target.sessions, Math.max(1, Math.floor(minuteCap / 30)))
   let chosen = null
@@ -188,12 +208,16 @@ export function generateWeeklySchedule({ matches, hours, days, loadLimit, target
   }
 
   if (chosen) {
+    for (const slot of chosen.slots) {
+      const wanted = pins[DAYS[slot.index]]
+      if (wanted) applyPin(slot, wanted, { matches, ...chosen })
+    }
     // Add five minutes at a time, evenly, until a cap stops every session.
     let grew = true
     while (grew) {
       grew = false
       for (const slot of chosen.slots) {
-        if (slot.duration + 5 > slot.session.maxMinutes) continue
+        if (slot.wanted || slot.duration + 5 > slot.session.maxMinutes) continue
         slot.duration += 5
         if (chosen.fits(chosen.slots)) grew = true
         else slot.duration -= 5
@@ -216,7 +240,12 @@ export function generateWeeklySchedule({ matches, hours, days, loadLimit, target
     if (hard) reason = 'Key hard session, with no hard session the day before or after.'
     if (catchUp) reason = `Brings back ${session.type.toLowerCase()} work you missed last week.${hard ? ' No hard session on either side.' : ''}`
     else if (fatigue >= 4 && session.intensity > 3) reason = `Kept below hard effort because your fatigue is ${fatigue}/5.`
-    return { day, name: session.name, type: session.type, duration, intensity: session.intensity, load: duration * session.intensity, catchUp, reason }
+    if (slot.wanted)
+      reason =
+        slot.wanted === duration
+          ? `You set this day to ${duration} min.`
+          : `You asked for ${slot.wanted} min. ${duration} min is the closest that fits a suitable session and your weekly limits.`
+    return { day, name: session.name, type: session.type, duration, intensity: session.intensity, load: duration * session.intensity, catchUp, reason, ...(slot.wanted && { wanted: slot.wanted }) }
   })
 
   const catchUps = plan.filter((row) => row.catchUp).length

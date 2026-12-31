@@ -97,8 +97,9 @@ export function interpretRequest(request, form) {
   return { intent, overrides }
 }
 
-export function validateInput({ logs, hours, days, fatigue }) {
+export function validateInput({ logs, hours, days, fatigue, pins = {} }) {
   const errors = []
+  if (Object.values(pins).some((n) => !Number.isInteger(n) || n < 10 || n > 300)) errors.push('Minutes for a day must be a whole number from 10 to 300.')
   if (typeof hours !== 'number' || !Number.isFinite(hours) || hours < 0 || hours > 40) errors.push('Hours this week must be a number from 0 to 40.')
   if (!Array.isArray(days) || days.some((day) => !DAYS.includes(day))) errors.push('Available days are not valid.')
   if (!Number.isInteger(fatigue) || fatigue < 1 || fatigue > 5) errors.push('Fatigue must be a whole number from 1 to 5.')
@@ -148,7 +149,7 @@ export function runAgent(form, { library, targets }) {
     return done('invalid', { overrides, errors })
   }
 
-  const { logs, hours, days, fatigue, focus, goal } = used
+  const { logs, hours, days, fatigue, focus, goal, pins = {} } = used
   const target = targets[goal]
   const analysis = step(
     'analyzeMissedTargets',
@@ -183,7 +184,7 @@ export function runAgent(form, { library, targets }) {
     (r) => `${r.count} of ${r.searched} sessions match. Best match: ${r.matches[0]?.name ?? 'none'}.`,
   )
 
-  const scheduleInput = { hours, days, loadLimit: recovery.safeLoadLimit, target, goalLabel: target.label, fatigue, priorityType, skippedDay: analysis.skippedDay, missedLastWeek: analysis.latestWeek.missed }
+  const scheduleInput = { hours, days, loadLimit: recovery.safeLoadLimit, target, goalLabel: target.label, fatigue, priorityType, skippedDay: analysis.skippedDay, missedLastWeek: analysis.latestWeek.missed, pins }
   const draft = step(
     'generateWeeklySchedule',
     'Turns the findings, load limit and matching sessions into seven days.',
@@ -222,6 +223,12 @@ function explainAdjustments({ analysis, recovery, draft, totals, used, target })
     const planned = draft.plan.find((row) => row.day === skippedDay).duration > 0
     if (!planned) list.push({ title: `${skippedDay} kept free`, why: `You skip ${skippedDay} most often, so sessions moved to days you usually keep.` })
   }
+  for (const row of draft.plan.filter((day) => day.wanted))
+    list.push(
+      row.duration === row.wanted
+        ? { title: `${row.day} set to ${row.duration} min`, why: 'This is your choice. The other days were adjusted to keep the week within your limits.' }
+        : { title: `${row.day} set to ${row.duration} min, not ${row.wanted}`, why: 'That is the closest fit for a suitable session, your available time and your safe load.' },
+    )
   if (totals.minutes < target.minutes)
     list.push({
       title: `${totals.minutes} min planned, against a ${target.minutes} min target`,

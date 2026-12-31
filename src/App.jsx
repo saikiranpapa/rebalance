@@ -8,7 +8,7 @@ import library from './data/exercises.json'
 import targets from './data/targets.json'
 
 const startForms = Object.fromEntries(
-  athletes.map(({ id, defaults, logs }) => [id, { ...defaults, hours: String(defaults.hours), logs }]),
+  athletes.map(({ id, defaults, logs }) => [id, { ...defaults, hours: String(defaults.hours), logs, pins: {} }]),
 )
 
 export default function App() {
@@ -79,7 +79,7 @@ export default function App() {
           <WorkoutEditor key={athleteId} logs={form.logs} onChange={(logs) => update({ logs })} />
         </div>
         <div ref={results} className="scroll-mt-4">
-          {view.result && <Results result={view.result} before={view.before} targets={targets} />}
+          {view.result && <Results result={view.result} before={view.before} targets={targets} pins={form.pins} onPins={(pins) => update({ pins })} />}
         </div>
       </main>
 
