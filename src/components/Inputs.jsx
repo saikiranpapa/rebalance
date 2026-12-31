@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DAYS } from '../agent/tools.js'
+import { DAYS, LEVELS } from '../agent/tools.js'
 
 const EXAMPLES = [
   "Rebalance my week. I only have 3 hours and can't train Monday.",
@@ -29,7 +29,7 @@ function ProfileForm({ sports, onAdd }) {
     const name = data.get('name').trim()
     const sport = data.get('sport')
     if (!name || !sport) return setError('Enter a name and choose a sport.')
-    onAdd({ name, sport })
+    onAdd({ name, sport, level: data.get('level') })
     close()
   }
   return (
@@ -43,6 +43,12 @@ function ProfileForm({ sports, onAdd }) {
         <select className="field" name="sport" defaultValue="">
           <option value="" disabled>Choose a sport</option>
           {Object.entries(sports).map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
+      <label>
+        <span className="label">How much do you train now?</span>
+        <select className="field" name="level" defaultValue="regular">
+          {Object.entries(LEVELS).map(([id, { label, hint }]) => <option key={id} value={id}>{label}: {hint}</option>)}
         </select>
       </label>
       {error && <p role="alert" className="text-sm text-flare">{error}</p>}

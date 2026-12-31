@@ -56,6 +56,28 @@ test('no logs still gives a cautious plan', () => {
   assert.ok(result.totals.sessions > 0)
 })
 
+test('experience sets the starting load only until workouts are added', () => {
+  const start = { sport: 'cricket', goal: 'speed', focus: 'lower', hours: 4, days: ['Mon', 'Wed', 'Fri', 'Sat'], fatigue: 2, logs: [] }
+  let previous = 0
+  for (const [level, limit] of [['beginner', 400], ['regular', 600], ['trained', 900]]) {
+    for (const [id, sport] of Object.entries(data.sports))
+      for (const goal of Object.keys(data.targets))
+        for (const fatigue of [1, 2, 3, 4, 5])
+          for (const hours of [1, 4, 8]) {
+            const result = run({ ...start, sport: id, focus: sport.focus, goal, fatigue, hours, level })
+            assertSafe(result)
+            assert.equal(result.safety.repaired, false)
+            assert.ok(result.totals.sessions > 0)
+          }
+    const result = run({ ...start, level })
+    assert.equal(result.recovery.safeLoadLimit, limit)
+    assert.ok(result.totals.load > previous, level)
+    previous = result.totals.load
+  }
+  assert.equal(run({ ...start }).recovery.safeLoadLimit, 600)
+  assert.equal(run({ level: 'beginner' }).recovery.safeLoadLimit, 1218)
+})
+
 test('pain stops everything', () => {
   for (const request of ['My knee hurts, plan my week', 'I have chest pain', 'pulled my hamstring', 'My ankle is really sore', 'No injury, but my back is painful']) {
     const result = run({ request })

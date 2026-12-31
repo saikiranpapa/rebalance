@@ -2,7 +2,12 @@
 
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 export const HARD_RPE = 7
-const STARTER_LOAD = 600 // used when there is no completed training to average
+// Starting weekly load by experience, used only when there is no completed training to average.
+export const LEVELS = {
+  beginner: { label: 'Beginner', hint: 'little or no training', load: 400 },
+  regular: { label: 'Regular', hint: 'about 2 hours a week', load: 600 },
+  trained: { label: 'Trained', hint: '3 hours a week or more', load: 900 },
+}
 const MIN_SESSION = 10
 // Weekly load limit as a share of recent average load, by fatigue score.
 const FATIGUE_FACTOR = { 1: 1.1, 2: 1.05, 3: 1, 4: 0.75, 5: 0.6 }
@@ -73,7 +78,7 @@ export function analyzeMissedTargets({ logs, target }) {
 }
 
 /** 2. Load = minutes x RPE. Returns the most load that is safe this week. */
-export function assessRecovery({ logs, fatigue }) {
+export function assessRecovery({ logs, fatigue, level = 'regular' }) {
   const weeks = logs.map((log) => log.week)
   const weeklyLoads = []
   // A gap week counts as zero, so time off lowers the limit.
@@ -86,10 +91,10 @@ export function assessRecovery({ logs, fatigue }) {
 
   const averageLoad = weeklyLoads.length ? Math.round(sum(weeklyLoads, (w) => w.load) / weeklyLoads.length) : 0
   const hasBaseline = averageLoad > 0
-  const base = hasBaseline ? averageLoad : STARTER_LOAD
+  const base = hasBaseline ? averageLoad : LEVELS[level].load
   const tired = fatigue >= 4
   const factor = hasBaseline ? FATIGUE_FACTOR[fatigue] : Math.min(1, FATIGUE_FACTOR[fatigue])
-  const baseText = hasBaseline ? `recent average load of ${averageLoad}` : `starter load of ${STARTER_LOAD} (no completed sessions to average)`
+  const baseText = hasBaseline ? `recent average load of ${averageLoad}` : `${LEVELS[level].label.toLowerCase()} starter load of ${LEVELS[level].load} (no completed sessions to average)`
   return {
     weeklyLoads,
     averageLoad,

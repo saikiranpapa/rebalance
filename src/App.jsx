@@ -36,10 +36,10 @@ export default function App() {
     setAthleteId(id)
     editRequest('')
   }
-  function addProfile({ name, sport }) {
+  function addProfile({ name, sport, level }) {
     const id = crypto.randomUUID()
     setProfiles((all) => [...all, { id, name, sport: sports[sport].label, note: 'Your profile', own: true }])
-    setForms((all) => ({ ...all, [id]: { ...NEW_PLAYER, sport, goal: sports[sport].goal, focus: sports[sport].focus } }))
+    setForms((all) => ({ ...all, [id]: { ...NEW_PLAYER, sport, level, goal: sports[sport].goal, focus: sports[sport].focus } }))
     selectAthlete(id)
   }
   function removeProfile(id) {

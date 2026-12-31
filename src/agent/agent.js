@@ -184,7 +184,7 @@ export function runAgent(form, { library, targets, sports }) {
     return finish('invalid', { overrides, errors })
   }
 
-  const { logs, hours, days, fatigue, focus, goal, pins = {}, done = {} } = used
+  const { logs, hours, days, fatigue, focus, goal, pins = {}, done = {}, level } = used
   const target = targets[goal]
   const analysis = step(
     'analyzeMissedTargets',
@@ -201,8 +201,8 @@ export function runAgent(form, { library, targets, sports }) {
   const recovery = step(
     'assessRecovery',
     'A safe load limit is needed before adding any training.',
-    { sessionsLogged: logs.length, fatigue },
-    () => assessRecovery({ logs, fatigue }),
+    { sessionsLogged: logs.length, fatigue, level },
+    () => assessRecovery({ logs, fatigue, level }),
     (r) => `Safe load limit ${r.safeLoadLimit}. ${r.explanation}`,
   )
   if (hours === 0 || !days.length) {
