@@ -72,6 +72,10 @@ src/
 
 Built with React, Vite and Tailwind CSS, and hosted on Vercel. Everything runs in the browser, with no backend, database or login.
 
+## Python version
+
+The [python](python) folder has the same agent in Python, with a Streamlit page. Tests check that both versions give the same plans.
+
 ## Limits
 
 - It has not been tested with real athletes, and the load limits are cautious values we chose, not medical standards.
